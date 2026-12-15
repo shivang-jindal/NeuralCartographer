@@ -23,20 +23,33 @@ async function parse<T>(response: Response): Promise<T> {
   return payload as T;
 }
 
-export async function apiGet<T>(path: string): Promise<T> {
-  const response = await fetch(`${BASE}${path}`, {
-    headers: { accept: 'application/json' }
-  });
+async function request<T>(path: string, init: RequestInit): Promise<T> {
+  const response = await fetch(`${BASE}${path}`, init);
   return parse<T>(response);
 }
 
+export async function apiGet<T>(path: string): Promise<T> {
+  return request<T>(path, { headers: { accept: 'application/json' } });
+}
+
 export async function apiPost<T>(path: string, body: unknown): Promise<T> {
-  const response = await fetch(`${BASE}${path}`, {
+  return request<T>(path, {
     method: 'POST',
     headers: { 'content-type': 'application/json', accept: 'application/json' },
     body: JSON.stringify(body)
   });
-  return parse<T>(response);
+}
+
+export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(path, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify(body)
+  });
+}
+
+export async function apiDelete(path: string): Promise<void> {
+  await request<null>(path, { method: 'DELETE', headers: { accept: 'application/json' } });
 }
 
 export function buildQuery(params: Record<string, string | number | undefined>): string {

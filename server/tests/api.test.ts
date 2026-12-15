@@ -113,6 +113,69 @@ describe('simulation API', () => {
     expect(listed.body.projects.find((item: { id: string }) => item.id === projectId).runs[0].result.seed).toBe('delta-42');
     await request(app).delete(`/api/v1/workspaces/${projectId}`).expect(204);
   });
+
+  it('edits projects, stores exact results, and removes runs', async () => {
+    const created = await request(app).post('/api/v1/workspaces').send({ name: 'Lifecycle archive', seed: 'life-7', notes: 'First draft' }).expect(201);
+    const projectId = created.body.project.id as string;
+
+    const updated = await request(app)
+      .patch(`/api/v1/workspaces/${projectId}`)
+      .send({ name: 'Lifecycle archive v2', notes: 'Revised brief' })
+      .expect(200);
+    expect(updated.body.project).toMatchObject({ name: 'Lifecycle archive v2', seed: 'life-7', notes: 'Revised brief' });
+
+    const simulated = await request(app)
+      .post('/api/v1/simulate')
+      .send({ action: 'seed_fork', targetId: first.id, intensity: 0.4, horizonHours: 12 })
+      .expect(201);
+    const saved = await request(app).post(`/api/v1/workspaces/${projectId}/results`).send(simulated.body).expect(201);
+    expect(saved.body.project.runs).toHaveLength(1);
+    expect(saved.body.project.runs[0].result.id).toBe(simulated.body.id);
+    expect(saved.body.project.runs[0].scenario).toBe(simulated.body.actionLabel);
+
+    const fetched = await request(app).get(`/api/v1/workspaces/${projectId}`).expect(200);
+    expect(fetched.body.project.runs).toHaveLength(1);
+
+    const runId = fetched.body.project.runs[0].id as string;
+    await request(app).delete(`/api/v1/workspaces/${projectId}/runs/${runId}`).expect(204);
+    const after = await request(app).get(`/api/v1/workspaces/${projectId}`).expect(200);
+    expect(after.body.project.runs).toHaveLength(0);
+
+    await request(app).patch(`/api/v1/workspaces/${projectId}`).send({}).expect(400);
+    await request(app).get('/api/v1/workspaces/does-not-exist').expect(404);
+    await request(app).delete(`/api/v1/workspaces/${projectId}`).expect(204);
+  });
+});
+
+describe('world generation API', () => {
+  it('generates a deterministic fictional world with hydrology and settlements', async () => {
+    const payload = { seed: 'api-green', width: 24, height: 12 };
+    const firstRun = await request(app).post('/api/v1/worlds/generate').send(payload).expect(201);
+    const secondRun = await request(app).post('/api/v1/worlds/generate').send(payload).expect(201);
+
+    expect(firstRun.body.saved).toBe(false);
+    expect(firstRun.body.world.cells).toHaveLength(24 * 12);
+    expect(firstRun.body.world.cells).toEqual(secondRun.body.world.cells);
+    expect(firstRun.body.world).toMatchObject({
+      seed: 'api-green',
+      riverCells: expect.any(Number),
+      settlements: expect.any(Array)
+    });
+
+    const project = await request(app).post('/api/v1/workspaces').send({ name: 'Generator archive', seed: 'api-green', notes: '' }).expect(201);
+    const saved = await request(app)
+      .post('/api/v1/worlds/generate')
+      .send({ ...payload, projectId: project.body.project.id })
+      .expect(201);
+    expect(saved.body.saved).toBe(true);
+    expect(saved.body.project.runs).toHaveLength(1);
+    await request(app).delete(`/api/v1/workspaces/${project.body.project.id}`).expect(204);
+  });
+
+  it('rejects an out-of-range resolution', async () => {
+    const response = await request(app).post('/api/v1/worlds/generate').send({ seed: 'x', width: 4, height: 2 }).expect(400);
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
+  });
 });
 
 describe('assistant API', () => {

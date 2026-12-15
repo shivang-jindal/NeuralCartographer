@@ -27,8 +27,10 @@ The repository is a complete open-source product:
 
 ### World projects
 
-Create named world projects with a reproducible scenario seed and design notes, select a
-project seed in the simulator, and save scenario reports under that project.
+Create named world projects with a reproducible scenario seed and design notes, rename or
+re-seed them later, and delete individual scenario runs. Select a project seed in the
+simulator or generator, save either a fresh scenario report or the exact simulation result
+on screen, and hand a project seed back to the generator from the project list.
 The server stores these records in `.data/workspaces.json` (override with
 `WORKSPACE_FILE`). This is a single-installation workspace file, not a multi-user
 account or cloud sync service. Back it up with the rest of the server data.
@@ -39,7 +41,7 @@ observations of real planets.
 
 ## Current implementation and limits
 
-The World Generator creates a deterministic 32 × 16 fictional grid using a seeded rule-based process with broad latitude, rainfall, and elevation parameters. Generated values are design artifacts; they are not sourced from Earth observations or calibrated to planetary science. The seeded catalogue and other simulations are illustrative. The generator is not an AI model, an infinite-resolution renderer, or a physical climate, hydrology, or tectonic simulator. Projects can retain generated JSON outputs and notes on the local server installation.
+The World Generator creates a deterministic 32 × 16 fictional grid using a seeded rule-based process with broad latitude, rainfall, and elevation parameters. Each grid also gets a steepest-descent drainage pass (flow accumulation, river cells, coastline flags) and up to six settlements placed on habitable river or coastal cells; these are design sketches, not physical hydrology or demography. Generated values are design artifacts; they are not sourced from Earth observations or calibrated to planetary science. The seeded catalogue and other simulations are illustrative. The generator is not an AI model, an infinite-resolution renderer, or a physical climate, hydrology, or tectonic simulator. Projects can retain generated JSON outputs and notes on the local server installation.
 
 Some sections below describe the original product vision and aspirational capabilities. They are not a claim that those functions are implemented. See [SPEC.md](SPEC.md) for the vision and this section for present behavior.
 
@@ -56,22 +58,29 @@ Some sections below describe the original product vision and aspirational capabi
 ### Deterministic generation
 7. **Seeded PRNG** — FNV-1a seed derivation plus Mulberry32, identical on every platform.
 8. **World archetypes** — terrestrial, ocean, archipelago, desert, tundra, volcanic, alpine, wetland, and polar.
-9. **Status model** — stable, evolving, and anomalous worlds with distinct risk behaviour.
-10. **History series** — comparable 12-period trend per world.
-11. **Related-world graph** — category neighbours plus cross-category discovery.
-12. **Seed explanation** — the assistant describes exactly how the seed propagates.
+9. **Hydrology and settlements** — steepest-descent flow accumulation, river cells, coastlines, and up to six named settlements per generated world.
+10. **Map layers** — inspect the same grid as biome, elevation, temperature, or rainfall.
+11. **Status model** — stable, evolving, and anomalous worlds with distinct risk behaviour.
+12. **History series** — comparable 12-period trend per world.
+13. **Related-world graph** — category neighbours plus cross-category discovery.
+14. **Seed explanation** — the assistant describes exactly how the seed propagates.
 
 ### Simulation
-13. **Six intervention scenarios** — regenerate, climate shift, sea-level rise, civilisation bloom, tectonic event, and seed fork.
-14. **Intensity and horizon controls** — 0–1 intensity over 1–72 simulated hours.
-15. **Impact scoring** — severity-weighted, bounded 0–100.
-16. **Timeline projection** — availability, load, and risk at seven checkpoints.
-17. **Cascade analysis** — affected worlds with per-entity severity.
-18. **Actionable recommendations** — three targeted steps per scenario.
+15. **Six intervention scenarios** — regenerate, climate shift, sea-level rise, civilisation bloom, tectonic event, and seed fork.
+16. **Intensity and horizon controls** — 0–1 intensity over 1–72 simulated hours.
+17. **Impact scoring** — severity-weighted, bounded 0–100.
+18. **Timeline projection** — availability, load, and risk at seven checkpoints.
+19. **Cascade analysis** — affected worlds with per-entity severity.
+20. **Actionable recommendations** — three targeted steps per scenario.
 
 ### Assistant and integrations
-19. **Intent-aware architect** — focuses entities, opens pages, and queues simulations from natural language.
-20. **Structured API** — every capability is available headlessly under `/api/v1`.
+21. **Intent-aware architect** — focuses entities, opens pages, and queues simulations from natural language.
+22. **Structured API** — every capability is available headlessly under `/api/v1`.
+
+### World projects
+23. **Project lifecycle** — create, rename, re-seed, edit notes, and delete projects or individual saved runs.
+24. **Exact result capture** — save the simulation result you are looking at, not a silent re-run.
+25. **Generator hand-off** — open a project seed (or any saved run seed) directly in the generator.
 
 ---
 
@@ -121,6 +130,16 @@ All endpoints are under `/api/v1` and validate input with Zod.
 | `GET` | `/api/v1/catalog` | Search and filter worlds |
 | `GET` | `/api/v1/catalog/:id` | Detail with history and related worlds |
 | `GET` | `/api/v1/analytics/summary` | Portfolio analytics |
+| `GET` | `/api/v1/worlds/earth-climate` | NASA POWER Earth climate reference |
+| `POST` | `/api/v1/worlds/generate` | Generate a fictional world, optionally saved to a project |
+| `GET` | `/api/v1/workspaces` | List world projects |
+| `POST` | `/api/v1/workspaces` | Create a world project |
+| `GET` | `/api/v1/workspaces/:id` | Read one world project |
+| `PATCH` | `/api/v1/workspaces/:id` | Update a project's name, seed, or notes |
+| `DELETE` | `/api/v1/workspaces/:id` | Delete a project and its runs |
+| `POST` | `/api/v1/workspaces/:id/runs` | Simulate and save a run under a project |
+| `POST` | `/api/v1/workspaces/:id/results` | Save an exact simulation result |
+| `DELETE` | `/api/v1/workspaces/:id/runs/:runId` | Delete one saved run |
 | `POST` | `/api/v1/simulate` | Run a deterministic intervention |
 | `POST` | `/api/v1/ai/chat` | Architect reply plus actions |
 | `POST` | `/api/v1/share-links` | Encode a shareable view |
@@ -144,6 +163,7 @@ NeuralCartographer/
 ├── server/
 │   └── src/
 │       ├── domain/engine.ts  # deterministic generation + simulation
+│       ├── domain/world-generator.ts # terrain, drainage, settlements
 │       ├── http/             # routes and middleware
 │       └── app.ts            # testable Express factory
 ├── shared/                 # Zod schemas, catalogue, derived types
@@ -158,8 +178,9 @@ port; the engine has no I/O and can be imported anywhere.
 ## Testing
 
 The suite covers deterministic generation, filtering, pagination, risk scoring,
-simulation bounds, share-link round-trips, assistant intents, validation, and
-every public endpoint:
+simulation bounds, share-link round-trips, assistant intents, validation, world
+generation determinism, drainage and settlement invariants, project lifecycle
+(update, run deletion, exact-result capture), and every public endpoint:
 
 ```bash
 npm test

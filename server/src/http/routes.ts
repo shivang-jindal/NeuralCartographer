@@ -6,6 +6,7 @@ import {
   catalogQuerySchema,
   shareLinkSchema,
   simulationRequestSchema,
+  simulationResultSchema,
   worldGenerationRequestSchema,
   type CatalogQuery
 } from '@neuralcartographer/shared';
@@ -79,8 +80,22 @@ const projectInput = z.object({
   notes: z.string().trim().max(2000).default('')
 });
 
+const projectPatchInput = z
+  .object({
+    name: z.string().trim().min(1).max(100).optional(),
+    seed: z.string().trim().min(1).max(120).optional(),
+    notes: z.string().trim().max(2000).optional()
+  })
+  .refine((patch) => Object.values(patch).some((value) => value !== undefined), {
+    message: 'Provide at least one of name, seed, or notes.'
+  });
+
 apiRouter.get('/v1/workspaces', asyncHandler(async (_req, res) => {
   res.json({ projects: await workspaceStore.list() });
+}));
+
+apiRouter.get('/v1/workspaces/:id', asyncHandler(async (req, res) => {
+  res.json({ project: await workspaceStore.get(req.params.id ?? '') });
 }));
 
 apiRouter.post('/v1/workspaces', validateBody(projectInput), asyncHandler(async (req, res) => {
@@ -88,8 +103,18 @@ apiRouter.post('/v1/workspaces', validateBody(projectInput), asyncHandler(async 
   res.status(201).json({ project });
 }));
 
+apiRouter.patch('/v1/workspaces/:id', validateBody(projectPatchInput), asyncHandler(async (req, res) => {
+  const project = await workspaceStore.update(req.params.id ?? '', req.body);
+  res.json({ project });
+}));
+
 apiRouter.delete('/v1/workspaces/:id', asyncHandler(async (req, res) => {
   await workspaceStore.remove(req.params.id ?? '');
+  res.status(204).end();
+}));
+
+apiRouter.delete('/v1/workspaces/:id/runs/:runId', asyncHandler(async (req, res) => {
+  await workspaceStore.removeRun(req.params.id ?? '', req.params.runId ?? '');
   res.status(204).end();
 }));
 
@@ -97,6 +122,11 @@ apiRouter.post('/v1/workspaces/:id/runs', validateBody(simulationRequestSchema),
   const result = simulate(req.body);
   const project = await workspaceStore.addRun(req.params.id ?? '', result.actionLabel, result);
   res.status(201).json({ project, result });
+}));
+
+apiRouter.post('/v1/workspaces/:id/results', validateBody(simulationResultSchema), asyncHandler(async (req, res) => {
+  const project = await workspaceStore.addRun(req.params.id ?? '', req.body.actionLabel, req.body);
+  res.status(201).json({ project, result: req.body });
 }));
 
 apiRouter.post(

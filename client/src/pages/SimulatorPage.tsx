@@ -4,6 +4,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   Activity,
   ArrowRight,
+  Check,
   ClipboardCopy,
   Download,
   FlaskConical,
@@ -40,6 +41,16 @@ const SEVERITY_TEXT: Record<SimulationAction['severity'], string> = {
   critical: 'text-rose-300'
 };
 
+type WorkspaceRun = { id: string; scenario: string; result: unknown; createdAt: string };
+type WorkspaceProject = { id: string; name: string; seed: string; runs: WorkspaceRun[] };
+
+function resultIdOf(value: unknown): string | null {
+  if (typeof value === 'object' && value !== null && 'id' in value && typeof (value as { id: unknown }).id === 'string') {
+    return (value as { id: string }).id;
+  }
+  return null;
+}
+
 export function SimulatorPage() {
   const [searchParams] = useSearchParams();
   const { addToast } = useToast();
@@ -56,7 +67,7 @@ export function SimulatorPage() {
 
   const workspaces = useQuery({
     queryKey: ['workspaces'],
-    queryFn: () => apiGet<{ projects: Array<{ id: string; name: string; seed: string }> }>('/workspaces')
+    queryFn: () => apiGet<{ projects: WorkspaceProject[] }>('/workspaces')
   });
   const selectedWorkspace = workspaces.data?.projects.find((project) => project.id === workspaceId);
 
@@ -97,10 +108,8 @@ export function SimulatorPage() {
   });
 
   const saveRun = useMutation({
-    mutationFn: () => apiPost(`/workspaces/${encodeURIComponent(workspaceId)}/runs`, {
-      action, targetId, seed: selectedWorkspace?.seed, intensity, horizonHours: horizon
-    }),
-    onSuccess: () => { void workspaces.refetch(); addToast({ type: 'success', title: 'Scenario saved', message: 'The run is now part of this world project.' }); },
+    mutationFn: (payload: SimulationResult) => apiPost(`/workspaces/${encodeURIComponent(workspaceId)}/results`, payload),
+    onSuccess: () => { void workspaces.refetch(); addToast({ type: 'success', title: 'Scenario saved', message: 'The exact result is now part of this world project.' }); },
     onError: (error: Error) => addToast({ type: 'error', title: 'Could not save scenario', message: error.message })
   });
 
@@ -112,6 +121,7 @@ export function SimulatorPage() {
 
   const canSubmit = Boolean(targetId) && !simulation.isPending;
   const impactTone = result ? (result.impactScore >= 70 ? '#fb7185' : result.impactScore >= 45 ? '#fbbf24' : '#34d399') : '#34d399';
+  const alreadySaved = result ? (selectedWorkspace?.runs ?? []).some((run) => resultIdOf(run.result) === result.id) : false;
 
   function resetForm() {
     setAction('tectonic_event');
@@ -307,7 +317,7 @@ export function SimulatorPage() {
                 description={`${result.actionLabel} on ${result.targetName}`}
                 actions={
                   <div className="flex gap-1.5">
-                    {selectedWorkspace ? <button type="button" onClick={() => saveRun.mutate()} disabled={saveRun.isPending} className="btn btn-primary text-xs"><FolderOpen className="h-3.5 w-3.5" />{saveRun.isPending ? 'Saving…' : 'Save run to project'}</button> : null}
+                    {selectedWorkspace ? <button type="button" onClick={() => result && saveRun.mutate(result)} disabled={saveRun.isPending || alreadySaved} className="btn btn-primary text-xs">{alreadySaved ? <><Check className="h-3.5 w-3.5" />Saved</> : <><FolderOpen className="h-3.5 w-3.5" />{saveRun.isPending ? 'Saving…' : 'Save run to project'}</>}</button> : null}
                     <button
                       type="button"
                       onClick={async () => {

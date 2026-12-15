@@ -57,6 +57,15 @@ export const generatedWorldSchema = z.object({
   height: z.number().int(),
   landPercent: z.number().min(0).max(100),
   biomeCounts: z.record(z.number().int().nonnegative()),
+  riverCells: z.number().int().nonnegative().default(0),
+  settlements: z.array(z.object({
+    id: z.string(),
+    name: z.string(),
+    x: z.number().int(),
+    y: z.number().int(),
+    kind: z.enum(['harbor', 'river_town', 'highland']),
+    population: z.number().int().nonnegative()
+  })).default([]),
   cells: z.array(z.object({
     id: z.string(),
     x: z.number().int(),
@@ -66,7 +75,10 @@ export const generatedWorldSchema = z.object({
     elevationM: z.number(),
     temperatureC: z.number(),
     rainfallMm: z.number().nonnegative(),
-    biome: z.string()
+    biome: z.string(),
+    flowAccumulation: z.number().int().nonnegative().default(0),
+    isRiver: z.boolean().default(false),
+    isCoast: z.boolean().default(false)
   }))
 });
 

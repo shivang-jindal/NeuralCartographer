@@ -23,3 +23,25 @@ describe('workspace disk persistence', () => {
     }
   });
 });
+
+describe('workspace project lifecycle', () => {
+  it('reads, updates, and removes projects and their runs', async () => {
+    const store = new WorkspaceStore(join(tmpdir(), 'unused-workspace.json'), true);
+    const project = await store.create({ name: 'Lifecycle', seed: 'seed-1', notes: 'Initial brief' });
+
+    const updated = await store.update(project.id, { name: 'Renamed', notes: 'Revised brief' });
+    expect(updated).toMatchObject({ name: 'Renamed', notes: 'Revised brief', seed: 'seed-1' });
+    expect((await store.get(project.id)).name).toBe('Renamed');
+
+    const withRun = await store.addRun(project.id, 'Scenario', { id: 'run-result' });
+    expect(withRun.runs).toHaveLength(1);
+    const runId = withRun.runs[0]?.id ?? '';
+    const afterRemove = await store.removeRun(project.id, runId);
+    expect(afterRemove.runs).toHaveLength(0);
+    expect((await store.get(project.id)).updatedAt).toBeTruthy();
+
+    await expect(store.get('missing')).rejects.toMatchObject({ statusCode: 404 });
+    await expect(store.update('missing', { name: 'x' })).rejects.toMatchObject({ statusCode: 404 });
+    await expect(store.removeRun(project.id, 'missing-run')).rejects.toMatchObject({ statusCode: 404 });
+  });
+});
