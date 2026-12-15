@@ -30,15 +30,15 @@ import { TimelineChart } from '../components/TimelineChart';
 import { useToast } from '../components/Toast';
 import { ErrorNote, Panel, SectionHeading, Spinner, StatusBadge } from '../components/ui';
 import { apiGet, apiPost, buildQuery } from '../lib/api';
-import { copyText, cx, downloadJson, formatMetric, formatNumber, severityTone, timeAgo } from '../lib/format';
+import { copyText, cx, downloadJson, formatMetric, formatNumber, riskBand, severityTone, timeAgo } from '../lib/format';
 import type { CatalogResponse } from '../lib/types';
 import { useAppStore } from '../store/appStore';
 
 const SEVERITY_TEXT: Record<SimulationAction['severity'], string> = {
-  low: 'text-sky-300',
-  medium: 'text-amber-300',
-  high: 'text-orange-300',
-  critical: 'text-rose-300'
+  low: 'text-ink-muted',
+  medium: 'text-info',
+  high: 'text-caution',
+  critical: 'text-danger'
 };
 
 type WorkspaceRun = { id: string; scenario: string; result: unknown; createdAt: string };
@@ -120,7 +120,13 @@ export function SimulatorPage() {
   );
 
   const canSubmit = Boolean(targetId) && !simulation.isPending;
-  const impactTone = result ? (result.impactScore >= 70 ? '#fb7185' : result.impactScore >= 45 ? '#fbbf24' : '#34d399') : '#34d399';
+  const impactTone = result
+    ? result.impactScore >= 70
+      ? 'text-danger'
+      : result.impactScore >= 45
+        ? 'text-caution'
+        : 'text-positive'
+    : 'text-brand-400';
   const alreadySaved = result ? (selectedWorkspace?.runs ?? []).some((run) => resultIdOf(run.result) === result.id) : false;
 
   function resetForm() {
@@ -128,6 +134,7 @@ export function SimulatorPage() {
     setIntensity(0.6);
     setHorizon(24);
     setResult(null);
+    simulation.reset();
   }
 
   return (
@@ -144,7 +151,7 @@ export function SimulatorPage() {
             </Link>
             <button type="button" onClick={resetForm} className="btn btn-ghost text-xs">
               <RotateCcw className="h-3.5 w-3.5" />
-              Reset
+              Reset scenario
             </button>
           </>
         }
@@ -172,6 +179,7 @@ export function SimulatorPage() {
                     </option>
                   ))}
                 </select>
+                {worlds.isError ? <div className="mt-2"><ErrorNote message={(worlds.error as Error).message} onRetry={() => void worlds.refetch()} /></div> : null}
                 {selectedWorld ? <WorldSummary entity={selectedWorld} /> : null}
               </div>
 
@@ -193,11 +201,11 @@ export function SimulatorPage() {
                     >
                       <span className="flex items-center justify-between gap-2">
                         <span className="text-xs font-semibold text-ink">{item.label}</span>
-                        <span className={cx('text-[9px] font-bold uppercase tracking-wide', SEVERITY_TEXT[item.severity])}>
+                        <span className={cx('text-2xs font-bold uppercase tracking-wide', SEVERITY_TEXT[item.severity])}>
                           {item.severity}
                         </span>
                       </span>
-                      <span className="mt-0.5 line-clamp-2 block text-[10px] leading-snug text-ink-muted">{item.description}</span>
+                      <span className="mt-0.5 line-clamp-2 block text-2xs leading-snug text-ink-muted">{item.description}</span>
                     </button>
                   ))}
                 </div>
@@ -219,9 +227,9 @@ export function SimulatorPage() {
                     step="0.05"
                     value={intensity}
                     onChange={(event) => setIntensity(Number(event.target.value))}
-                    className="mt-2 w-full accent-emerald-400"
+                    className="mt-2 w-full accent-brand-400"
                   />
-                  <p className="mt-1 text-[10px] text-ink-faint">0 = baseline nudges · 1 = full-force cascade</p>
+                  <p className="mt-1 text-2xs text-ink-faint">0 = baseline nudges · 1 = full-force cascade</p>
                 </div>
                 <div>
                   <div className="flex items-center justify-between">
@@ -238,14 +246,14 @@ export function SimulatorPage() {
                     step="1"
                     value={horizon}
                     onChange={(event) => setHorizon(Number(event.target.value))}
-                    className="mt-2 w-full accent-emerald-400"
+                    className="mt-2 w-full accent-brand-400"
                   />
-                  <p className="mt-1 text-[10px] text-ink-faint">1–72 simulated hours, seven checkpoints</p>
+                  <p className="mt-1 text-2xs text-ink-faint">1–72 simulated hours, seven checkpoints</p>
                 </div>
               </div>
 
               <div className="rounded-lg border border-line bg-surface-sunken/60 p-2.5">
-                <p className="text-[10px] uppercase tracking-[0.14em] text-ink-faint">Scenario brief</p>
+                <p className="text-2xs uppercase tracking-[0.14em] text-ink-faint">Scenario brief</p>
                 <p className="mt-1 text-xs text-ink-muted">{selectedAction?.description}</p>
               </div>
 
@@ -255,13 +263,21 @@ export function SimulatorPage() {
                   <option value="">Use target-derived seed</option>
                   {workspaces.data?.projects.map((project) => <option key={project.id} value={project.id}>{project.name} · {project.seed}</option>)}
                 </select>
-                <p className="mt-1 text-[10px] text-ink-faint">A saved project seed makes this scenario repeatable in its design context.</p>
+                <p className="mt-1 text-2xs text-ink-faint">A saved project seed makes this scenario repeatable in its design context.</p>
+                {workspaces.isError ? <div className="mt-2"><ErrorNote message={(workspaces.error as Error).message} onRetry={() => void workspaces.refetch()} /></div> : null}
               </div>
 
-              <button type="button" onClick={() => simulation.mutate()} disabled={!canSubmit} className="btn btn-primary w-full">
+              <button
+                type="button"
+                onClick={() => simulation.mutate()}
+                disabled={!canSubmit}
+                title={targetId ? undefined : 'Select a target world first.'}
+                className="btn btn-primary w-full"
+              >
                 <Play className="h-4 w-4" />
                 {simulation.isPending ? 'Running simulation…' : 'Run simulation'}
               </button>
+              {!targetId ? <p className="text-2xs text-ink-faint">Select a target world to run a simulation.</p> : null}
               {simulation.isError ? <ErrorNote message={(simulation.error as Error).message} onRetry={() => simulation.mutate()} /> : null}
             </div>
           </Panel>
@@ -288,11 +304,11 @@ export function SimulatorPage() {
                         <span className="block truncate text-xs font-semibold text-ink">
                           {entry.actionLabel} · {entry.targetName}
                         </span>
-                        <span className="block text-[10px] text-ink-faint">
+                        <span className="block text-2xs text-ink-faint">
                           {timeAgo(entry.createdAt)} · {entry.timeline.length} checkpoints
                         </span>
                       </span>
-                      <span className={cx('font-mono text-sm font-semibold', entry.impactScore >= 70 ? 'text-rose-300' : entry.impactScore >= 45 ? 'text-amber-300' : 'text-emerald-300')}>
+                      <span className={cx('font-mono text-sm font-semibold', riskBand(entry.impactScore).tone)}>
                         {Math.round(entry.impactScore)}
                       </span>
                     </button>
@@ -317,7 +333,7 @@ export function SimulatorPage() {
                 description={`${result.actionLabel} on ${result.targetName}`}
                 actions={
                   <div className="flex gap-1.5">
-                    {selectedWorkspace ? <button type="button" onClick={() => result && saveRun.mutate(result)} disabled={saveRun.isPending || alreadySaved} className="btn btn-primary text-xs">{alreadySaved ? <><Check className="h-3.5 w-3.5" />Saved</> : <><FolderOpen className="h-3.5 w-3.5" />{saveRun.isPending ? 'Saving…' : 'Save run to project'}</>}</button> : null}
+                    {selectedWorkspace ? <button type="button" onClick={() => result && saveRun.mutate(result)} disabled={saveRun.isPending || alreadySaved} title={alreadySaved ? 'This run is already saved in the selected project.' : undefined} className="btn btn-primary text-xs">{alreadySaved ? <><Check className="h-3.5 w-3.5" />Saved</> : <><FolderOpen className="h-3.5 w-3.5" />{saveRun.isPending ? 'Saving…' : 'Save run to project'}</>}</button> : null}
                     <button
                       type="button"
                       onClick={async () => {
@@ -354,12 +370,12 @@ export function SimulatorPage() {
                     </p>
                     <div className="grid grid-cols-3 gap-2 text-center">
                       {[
-                        { label: 'Availability', value: result.timeline[result.timeline.length - 1]?.availability ?? 0, tone: 'text-emerald-300' },
-                        { label: 'Load', value: result.timeline[result.timeline.length - 1]?.load ?? 0, tone: 'text-amber-300' },
-                        { label: 'Risk', value: result.timeline[result.timeline.length - 1]?.risk ?? 0, tone: 'text-rose-300' }
+                        { label: 'Availability', value: result.timeline[result.timeline.length - 1]?.availability ?? 0, tone: 'text-positive' },
+                        { label: 'Load', value: result.timeline[result.timeline.length - 1]?.load ?? 0, tone: 'text-caution' },
+                        { label: 'Risk', value: result.timeline[result.timeline.length - 1]?.risk ?? 0, tone: 'text-danger' }
                       ].map((item) => (
                         <div key={item.label} className="rounded-lg border border-line bg-surface-sunken/60 px-2 py-1.5">
-                          <p className="text-[9px] uppercase tracking-wide text-ink-faint">{item.label}</p>
+                          <p className="text-2xs uppercase tracking-wide text-ink-faint">{item.label}</p>
                           <p className={cx('font-mono text-sm font-semibold', item.tone)}>{formatMetric(item.value, 'percent')}</p>
                         </div>
                       ))}
@@ -382,7 +398,7 @@ export function SimulatorPage() {
                         <li key={item.id} className="flex items-center justify-between gap-2 rounded-lg border border-line bg-surface-sunken/50 px-2.5 py-2">
                           <span className="min-w-0">
                             <span className="block truncate text-xs font-semibold text-ink">{item.name}</span>
-                            <span className="block text-[10px] text-ink-faint">{item.category}</span>
+                            <span className="block text-2xs text-ink-faint">{item.category}</span>
                           </span>
                           <span className={cx('chip capitalize', severityTone(item.severity))}>{item.severity}</span>
                         </li>
@@ -395,7 +411,7 @@ export function SimulatorPage() {
                   <ol className="space-y-2">
                     {result.recommendations.map((recommendation, index) => (
                       <li key={recommendation} className="flex gap-2">
-                        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-brand-400/30 bg-brand-400/10 font-mono text-[10px] text-brand-200">
+                        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-brand-400/30 bg-brand-400/10 font-mono text-2xs text-brand-200">
                           {index + 1}
                         </span>
                         <span className="text-xs leading-relaxed text-ink-muted">{recommendation}</span>
@@ -406,7 +422,7 @@ export function SimulatorPage() {
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface p-3">
-                <p className="text-[11px] text-ink-faint">
+                <p className="text-2xs text-ink-faint">
                   Simulation <span className="font-mono text-ink-muted">{result.id.slice(0, 8)}</span> · deterministic
                 </p>
                 <div className="flex gap-1.5">
@@ -428,7 +444,7 @@ export function SimulatorPage() {
               <div className="flex flex-col items-center justify-center py-10 text-center">
                 <div className="relative mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border border-brand-400/30 bg-brand-400/10">
                   <FlaskConical className="h-7 w-7 text-brand-300" />
-                  <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-brand-500 text-[#04140d]">
+                  <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-brand-500 text-on-brand">
                     <GaugeIcon className="h-3 w-3" />
                   </span>
                 </div>
@@ -443,7 +459,7 @@ export function SimulatorPage() {
                     { icon: TriangleAlert, label: 'Bounded 0–100' },
                     { icon: Sparkles, label: '3 playbooks' }
                   ].map((item) => (
-                    <div key={item.label} className="rounded-lg border border-line bg-surface-sunken/60 px-2 py-2 text-[10px] text-ink-muted">
+                    <div key={item.label} className="rounded-lg border border-line bg-surface-sunken/60 px-2 py-2 text-2xs text-ink-muted">
                       <item.icon className="mx-auto mb-1 h-3.5 w-3.5 text-brand-300" />
                       {item.label}
                     </div>
@@ -456,7 +472,7 @@ export function SimulatorPage() {
           <Panel title="Metric reference" description="The six signals every world carries.">
             <div className="grid gap-2 sm:grid-cols-2">
               {METRICS.map((metric) => (
-                <div key={metric.key} className="rounded-lg border border-line bg-surface-sunken/50 px-2.5 py-2 text-[11px]">
+                <div key={metric.key} className="rounded-lg border border-line bg-surface-sunken/50 px-2.5 py-2 text-2xs">
                   <span className="block font-semibold text-ink">{metric.label}</span>
                   <span className="text-ink-faint">
                     {metric.unit} · {metric.higherIsBetter ? 'higher is better' : 'lower is better'}
@@ -475,7 +491,7 @@ function WorldSummary({ entity }: { entity: CatalogEntity }) {
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface-sunken/60 px-2.5 py-2">
       <StatusBadge status={entity.status} />
-      <span className="text-[11px] text-ink-muted">
+      <span className="text-2xs text-ink-muted">
         {entity.region} · {formatMetric(entity.metrics.habitability ?? 0, 'percent')} habitable ·{' '}
         {formatNumber(entity.metrics.populationEstimate ?? 0)} people
       </span>

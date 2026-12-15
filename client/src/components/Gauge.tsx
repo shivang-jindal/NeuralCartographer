@@ -1,10 +1,12 @@
 import { useId } from 'react';
 
+import { cx } from '../lib/format';
+
 export function Gauge({
   value,
   label,
   size = 120,
-  tone = '#34d399'
+  tone = 'text-brand-400'
 }: {
   value: number;
   label: string;
@@ -18,14 +20,21 @@ export function Gauge({
 
   return (
     <div className="relative inline-flex items-center justify-center" style={{ width: size, height: size }}>
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90" role="img" aria-label={`${label}: ${Math.round(value)} out of 100`}>
+      <svg
+        width={size}
+        height={size}
+        viewBox={`0 0 ${size} ${size}`}
+        className={cx('-rotate-90', tone)}
+        role="img"
+        aria-label={`${label}: ${Math.round(value)} out of 100`}
+      >
         <defs>
           <linearGradient id={`gauge-${uid}`} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor={tone} stopOpacity="0.7" />
-            <stop offset="100%" stopColor={tone} />
+            <stop offset="0%" stopColor="currentColor" stopOpacity="0.6" />
+            <stop offset="100%" stopColor="currentColor" />
           </linearGradient>
         </defs>
-        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="rgb(255 255 255 / 0.07)" strokeWidth="8" />
+        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="currentColor" className="text-white/10" strokeWidth="8" />
         <circle
           cx={size / 2}
           cy={size / 2}
@@ -39,7 +48,7 @@ export function Gauge({
       </svg>
       <span className="absolute text-center">
         <span className="block font-mono text-2xl font-semibold leading-none text-ink">{Math.round(value)}</span>
-        <span className="mt-1 block text-[9px] uppercase tracking-[0.16em] text-ink-faint">{label}</span>
+        <span className="mt-1 block text-2xs uppercase tracking-[0.16em] text-ink-faint">{label}</span>
       </span>
     </div>
   );

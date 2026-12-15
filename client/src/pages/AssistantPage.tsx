@@ -18,7 +18,7 @@ import {
 import { PRODUCT, SUGGESTIONS, type ChatResponse } from '@neuralcartographer/shared';
 
 import { useToast } from '../components/Toast';
-import { Panel } from '../components/ui';
+import { ConfirmDialog, Panel } from '../components/ui';
 import { apiPost } from '../lib/api';
 import { cx } from '../lib/format';
 import { useAppStore } from '../store/appStore';
@@ -63,6 +63,7 @@ export function AssistantPage() {
   ]);
   const [input, setInput] = useState('');
   const [conversationId, setConversationId] = useState<string | undefined>();
+  const [confirmNew, setConfirmNew] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -124,6 +125,13 @@ export function AssistantPage() {
     chat.mutate(message);
   }
 
+  function startNewConversation() {
+    setMessages([{ id: 'welcome', role: 'assistant', text: WELCOME }]);
+    setConversationId(undefined);
+    setConfirmNew(false);
+    inputRef.current?.focus();
+  }
+
   function runAction(action: ChatAction) {
     if (action.type === 'run_simulation') {
       const actionId = paramString(action.params, 'action');
@@ -159,7 +167,7 @@ export function AssistantPage() {
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-300">World architect</p>
+          <p className="text-2xs font-semibold uppercase tracking-[0.18em] text-brand-300">World architect</p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">Talk to the determinism engine</h1>
           <p className="mt-1.5 max-w-2xl text-sm text-ink-muted">
             Intent-aware, grounded in the live catalogue. The architect never invents a world — it queries the same
@@ -168,11 +176,9 @@ export function AssistantPage() {
         </div>
         <button
           type="button"
-          onClick={() => {
-            setMessages([{ id: 'welcome', role: 'assistant', text: WELCOME }]);
-            setConversationId(undefined);
-            inputRef.current?.focus();
-          }}
+          onClick={() => (messages.length > 1 ? setConfirmNew(true) : startNewConversation())}
+          disabled={chat.isPending}
+          title={chat.isPending ? 'Wait for the current response first.' : undefined}
           className="btn text-xs"
         >
           <Trash2 className="h-3.5 w-3.5" />
@@ -184,21 +190,20 @@ export function AssistantPage() {
         <section className="card flex min-h-[620px] flex-col overflow-hidden">
           <div className="flex items-center justify-between border-b border-line px-4 py-3">
             <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-brand-400 to-brand-600">
-                <Bot className="h-4 w-4 text-[#04140d]" />
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-500">
+                <Bot className="h-4 w-4 text-on-brand" />
               </div>
               <div>
                 <p className="text-xs font-semibold text-ink">Architect</p>
-                <p className="text-[10px] text-ink-faint">grounded · deterministic · cartographer-1</p>
+                <p className="text-2xs text-ink-faint">grounded · deterministic · cartographer-1</p>
               </div>
             </div>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-400/5 px-2 py-1 text-[10px] font-semibold text-emerald-200">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-              online
+            <span className="chip border-brand-400/25 text-brand-200" title="Responses are produced by the local deterministic engine">
+              grounded
             </span>
           </div>
 
-          <div ref={scroller} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4" aria-live="polite">
+          <div ref={scroller} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4" role="log" aria-live="polite" aria-relevant="additions">
             {messages.map((message) => (
               <div key={message.id} className={cx('flex gap-2.5', message.role === 'user' ? 'flex-row-reverse' : '')}>
                 <div
@@ -230,7 +235,7 @@ export function AssistantPage() {
                           key={`${message.id}-action-${index}`}
                           type="button"
                           onClick={() => runAction(action)}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-brand-400/30 bg-brand-400/5 px-2.5 py-1.5 text-[11px] font-semibold text-brand-200 transition-colors hover:bg-brand-400/10"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-brand-400/30 bg-brand-400/5 px-2.5 py-1.5 text-2xs font-semibold text-brand-200 transition-colors hover:bg-brand-400/10"
                         >
                           {action.type === 'run_simulation' ? (
                             <FlaskConical className="h-3 w-3" />
@@ -247,7 +252,7 @@ export function AssistantPage() {
                   ) : null}
 
                   {message.metadata ? (
-                    <p className="mt-1.5 text-[10px] text-ink-faint">
+                    <p className="mt-1.5 text-2xs text-ink-faint">
                       {message.metadata.model} · {message.metadata.tokensUsed} tokens · {message.metadata.latencyMs}ms
                     </p>
                   ) : null}
@@ -260,10 +265,11 @@ export function AssistantPage() {
                 <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-brand-400/30 bg-brand-400/10 text-brand-300">
                   <Sparkles className="h-3.5 w-3.5" />
                 </div>
-                <div className="inline-flex items-center gap-1 rounded-2xl border border-line bg-surface-sunken/70 px-3 py-2.5">
+                <div className="inline-flex items-center gap-1 rounded-2xl border border-line bg-surface-sunken px-3 py-2.5">
                   <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-300 [animation-delay:-0.2s]" />
                   <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-300 [animation-delay:-0.1s]" />
                   <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-300" />
+                  <span className="sr-only">The architect is responding…</span>
                 </div>
               </div>
             ) : null}
@@ -309,11 +315,17 @@ export function AssistantPage() {
                 placeholder="Ask about a world, a category, the seed, or a scenario…"
                 className="textarea resize-none"
               />
-              <button type="submit" disabled={!input.trim() || chat.isPending} className="btn btn-primary h-[52px] px-4" aria-label="Send message">
+              <button
+                type="submit"
+                disabled={!input.trim() || chat.isPending}
+                title={!input.trim() ? 'Type a message first.' : undefined}
+                className="btn btn-primary h-[52px] px-4"
+                aria-label="Send message"
+              >
                 <Send className="h-4 w-4" />
               </button>
             </form>
-            <p className="mt-1.5 flex items-center gap-1 text-[10px] text-ink-faint">
+            <p className="mt-1.5 flex items-center gap-1 text-2xs text-ink-faint">
               <CornerDownLeft className="h-3 w-3" />
               Enter to send · Shift+Enter for a new line · responses are deterministic
             </p>
@@ -333,7 +345,7 @@ export function AssistantPage() {
                   <item.icon className="mt-0.5 h-4 w-4 shrink-0 text-brand-300" />
                   <span>
                     <span className="block text-xs font-semibold text-ink">{item.title}</span>
-                    <span className="block text-[11px] text-ink-muted">{item.body}</span>
+                    <span className="block text-2xs text-ink-muted">{item.body}</span>
                   </span>
                 </li>
               ))}
@@ -348,7 +360,7 @@ export function AssistantPage() {
                   type="button"
                   onClick={() => send(suggestion)}
                   disabled={chat.isPending}
-                  className="rounded-lg border border-line bg-surface-sunken/60 px-2.5 py-1.5 text-left text-[11px] text-ink-muted transition-colors hover:border-brand-400/40 hover:text-ink disabled:opacity-50"
+                  className="rounded-lg border border-line bg-surface-sunken/60 px-2.5 py-1.5 text-left text-2xs text-ink-muted transition-colors hover:border-brand-400/40 hover:text-ink disabled:opacity-50"
                 >
                   {suggestion}
                 </button>
@@ -358,7 +370,7 @@ export function AssistantPage() {
 
           <Panel title="Telemetry" description="Last response from the assistant.">
             {lastMetadata ? (
-              <dl className="grid grid-cols-2 gap-2 text-[11px]">
+              <dl className="grid grid-cols-2 gap-2 text-2xs">
                 <div className="rounded-lg border border-line bg-surface-sunken/50 px-2 py-1.5">
                   <dt className="text-ink-faint">Model</dt>
                   <dd className="font-mono text-ink">{lastMetadata.model}</dd>
@@ -377,11 +389,11 @@ export function AssistantPage() {
                 </div>
               </dl>
             ) : (
-              <p className="text-[11px] text-ink-faint">Send a message to see deterministic latency and token estimates.</p>
+              <p className="text-2xs text-ink-faint">Send a message to see deterministic latency and token estimates.</p>
             )}
           </Panel>
 
-          <div className="rounded-xl border border-line bg-surface p-3 text-[11px] text-ink-muted">
+          <div className="rounded-xl border border-line bg-surface p-3 text-2xs text-ink-muted">
             <p className="flex items-center gap-1.5 font-semibold text-ink">
               <Sparkles className="h-3.5 w-3.5 text-brand-300" />
               {PRODUCT.name} architect
@@ -390,6 +402,15 @@ export function AssistantPage() {
           </div>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmNew}
+        title="Start a new conversation?"
+        description="The messages in this view will be cleared. Nothing has been stored on the server beyond the conversation context."
+        confirmLabel="New conversation"
+        onCancel={() => setConfirmNew(false)}
+        onConfirm={startNewConversation}
+      />
     </div>
   );
 }

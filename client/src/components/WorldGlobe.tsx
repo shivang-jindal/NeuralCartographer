@@ -24,17 +24,16 @@ function blobPath(cx: number, cy: number, radius: number, rng: () => number, poi
     .concat(' Z');
 }
 
-export function WorldGlobe({
-  seed,
-  status = 'stable',
-  className = ''
-}: {
-  seed: string;
-  status?: string;
-  className?: string;
-}) {
+const STATUS_TONE: Record<string, { line: string; fill: string }> = {
+  anomalous: { line: 'var(--color-danger)', fill: 'var(--color-danger)' },
+  evolving: { line: 'var(--color-caution)', fill: 'var(--color-caution)' },
+  stable: { line: 'var(--color-positive)', fill: 'var(--color-positive)' }
+};
+
+export function WorldGlobe({ seed, status = 'stable', className = '' }: { seed: string; status?: string; className?: string }) {
   const uid = useId().replace(/:/g, '');
   const rngSeed = hashSeed(seed);
+  const tone = STATUS_TONE[status] ?? STATUS_TONE.stable;
 
   const scene = useMemo(() => {
     const rng = createRng(rngSeed);
@@ -60,24 +59,21 @@ export function WorldGlobe({
     return { blobs, stars, markers };
   }, [rngSeed]);
 
-  const landStroke = status === 'anomalous' ? '#fda4af' : status === 'evolving' ? '#fcd34d' : '#6ee7b7';
-  const landFill = status === 'anomalous' ? '#7f1d3a' : status === 'evolving' ? '#713f12' : '#065f46';
-
   return (
     <svg viewBox="0 0 200 200" className={className} role="img" aria-label={`Generated globe for ${seed}`}>
       <defs>
         <radialGradient id={`ocean-${uid}`} cx="34%" cy="28%" r="78%">
-          <stop offset="0%" stopColor="#0f766e" />
-          <stop offset="45%" stopColor="#083344" />
-          <stop offset="100%" stopColor="#020617" />
+          <stop offset="0%" style={{ stopColor: 'var(--color-brand-700)' }} />
+          <stop offset="45%" style={{ stopColor: 'var(--color-brand-900)' }} />
+          <stop offset="100%" style={{ stopColor: 'var(--color-surface-sunken)' }} />
         </radialGradient>
         <radialGradient id={`glow-${uid}`} cx="50%" cy="50%" r="50%">
-          <stop offset="60%" stopColor="rgb(45 212 191 / 0.22)" />
-          <stop offset="100%" stopColor="rgb(45 212 191 / 0)" />
+          <stop offset="60%" style={{ stopColor: 'var(--color-brand-400)', stopOpacity: 0.18 }} />
+          <stop offset="100%" style={{ stopColor: 'var(--color-brand-400)', stopOpacity: 0 }} />
         </radialGradient>
         <linearGradient id={`land-${uid}`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor={landFill} />
-          <stop offset="100%" stopColor={status === 'stable' ? '#047857' : landFill} />
+          <stop offset="0%" style={{ stopColor: tone.fill, stopOpacity: 0.85 }} />
+          <stop offset="100%" style={{ stopColor: tone.fill, stopOpacity: 0.45 }} />
         </linearGradient>
         <clipPath id={`clip-${uid}`}>
           <circle cx="100" cy="100" r="77" />
@@ -85,11 +81,25 @@ export function WorldGlobe({
       </defs>
 
       {scene.stars.map((star, index) => (
-        <circle key={index} cx={star.x} cy={star.y} r={star.r} fill="#e2e8f0" opacity={star.o} />
+        <circle
+          key={index}
+          cx={star.x}
+          cy={star.y}
+          r={star.r}
+          className="fill-ink"
+          opacity={star.o}
+        />
       ))}
 
       <circle cx="100" cy="100" r="96" fill={`url(#glow-${uid})`} />
-      <circle cx="100" cy="100" r="77" fill={`url(#ocean-${uid})`} stroke="rgb(94 234 212 / 0.35)" strokeWidth="0.6" />
+      <circle
+        cx="100"
+        cy="100"
+        r="77"
+        fill={`url(#ocean-${uid})`}
+        style={{ stroke: 'var(--color-brand-400)', strokeOpacity: 0.35 }}
+        strokeWidth="0.6"
+      />
 
       <g clipPath={`url(#clip-${uid})`}>
         {[-58, -29, 0, 29, 58].map((lat) => {
@@ -102,7 +112,7 @@ export function WorldGlobe({
               x2={100 + half}
               y1={y}
               y2={y}
-              stroke="#67e8f9"
+              className="stroke-info"
               strokeOpacity="0.14"
               strokeWidth="0.4"
             />
@@ -116,7 +126,7 @@ export function WorldGlobe({
             rx={Math.max(0.4, Math.abs(Math.cos((lon * Math.PI) / 180)) * 77)}
             ry="77"
             fill="none"
-            stroke="#67e8f9"
+            className="stroke-info"
             strokeOpacity="0.12"
             strokeWidth="0.4"
           />
@@ -127,28 +137,26 @@ export function WorldGlobe({
             key={index}
             d={path}
             fill={`url(#land-${uid})`}
-            stroke={landStroke}
-            strokeOpacity="0.5"
+            style={{ stroke: tone.line, strokeOpacity: 0.5 }}
             strokeWidth="0.6"
           />
         ))}
 
-        <ellipse cx="100" cy="22" rx="44" ry="10" fill="#e0f2fe" opacity="0.16" />
-        <ellipse cx="100" cy="178" rx="52" ry="11" fill="#e0f2fe" opacity="0.12" />
+        <ellipse cx="100" cy="22" rx="44" ry="10" className="fill-ink" opacity="0.16" />
+        <ellipse cx="100" cy="178" rx="52" ry="11" className="fill-ink" opacity="0.12" />
       </g>
 
       {scene.markers.map((marker, index) => (
         <g key={index}>
-          <circle cx={marker.x} cy={marker.y} r="1.5" fill="#fbbf24" />
+          <circle cx={marker.x} cy={marker.y} r="1.5" className="fill-caution" />
           <circle
             cx={marker.x}
             cy={marker.y}
             r="4.5"
             fill="none"
-            stroke="#fbbf24"
+            className="stroke-caution animate-pulse-ring"
             strokeOpacity="0.5"
             strokeWidth="0.5"
-            className="animate-pulse-ring"
             style={{ transformOrigin: `${marker.x}px ${marker.y}px`, animationDelay: `${index * 0.45}s` }}
           />
         </g>
@@ -160,11 +168,11 @@ export function WorldGlobe({
         rx="92"
         ry="28"
         fill="none"
-        stroke="rgb(94 234 212 / 0.18)"
+        style={{ stroke: 'var(--color-brand-400)', strokeOpacity: 0.18 }}
         strokeWidth="0.6"
         transform="rotate(-18 100 100)"
       />
-      <circle cx="177" cy="72" r="1.8" fill="#5eead4" opacity="0.8" />
+      <circle cx="177" cy="72" r="1.8" className="fill-brand-300" opacity="0.8" />
     </svg>
   );
 }

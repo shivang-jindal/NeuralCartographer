@@ -31,25 +31,22 @@ export function WorldCard({
 
   return (
     <article
-      onClick={onOpen}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault();
-          onOpen();
-        }
-      }}
-      role="button"
-      tabIndex={0}
-      aria-label={`Open ${entity.name}`}
       className={cx(
-        'card card-hover group relative flex cursor-pointer flex-col overflow-hidden',
+        'card card-hover group relative flex flex-col overflow-hidden has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-400',
         density === 'compact' ? 'p-3' : 'p-4'
       )}
     >
-      <div className="flex items-start gap-3">
+      <button
+        type="button"
+        onClick={onOpen}
+        className="absolute inset-0 z-0 cursor-pointer rounded-[inherit] outline-none"
+        aria-label={`Open ${entity.name}`}
+      />
+
+      <div className="pointer-events-none relative flex items-start gap-3">
         <div
           className={cx(
-            'shrink-0 overflow-hidden rounded-xl border border-line bg-slate-950',
+            'shrink-0 overflow-hidden rounded-xl border border-line bg-surface-sunken',
             density === 'compact' ? 'h-14 w-14' : 'h-20 w-20'
           )}
         >
@@ -63,38 +60,40 @@ export function WorldCard({
           <h3 className={cx('mt-2 font-semibold tracking-tight text-ink', density === 'compact' ? 'text-sm' : 'text-base')}>
             {entity.name}
           </h3>
-          <p className="mt-0.5 flex items-center gap-1 text-[11px] text-ink-faint">
-            <MapPin className="h-3 w-3" />
+          <p className="mt-0.5 flex items-center gap-1 text-2xs text-ink-faint">
+            <MapPin className="h-3 w-3" aria-hidden="true" />
             {entity.region}
           </p>
         </div>
         <RiskMeter score={risk} size={density === 'compact' ? 44 : 50} />
       </div>
 
-      {density === 'comfortable' ? <p className="mt-3 line-clamp-2 text-xs leading-relaxed text-ink-muted">{entity.summary}</p> : null}
+      {density === 'comfortable' ? (
+        <p className="pointer-events-none relative mt-3 line-clamp-2 text-xs leading-relaxed text-ink-muted">{entity.summary}</p>
+      ) : null}
 
-      <div className={cx('mt-auto grid gap-2', density === 'compact' ? 'mt-2' : 'mt-3')}>
+      <div className={cx('pointer-events-none relative grid gap-2', density === 'compact' ? 'mt-2' : 'mt-3')}>
         {metrics.map((metric) => (
           <MetricBar key={metric.key} metric={metric} value={entity.metrics[metric.key] ?? 0} compact={density === 'compact'} />
         ))}
       </div>
 
-      <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-2.5">
+      <div className="relative mt-3 flex items-center justify-between gap-2 border-t border-line pt-2.5">
         <div className="flex flex-wrap gap-1">
           {entity.tags.slice(0, density === 'compact' ? 1 : 2).map((tag) => (
-            <span key={tag} className="text-[10px] text-ink-faint">
+            <span key={tag} className="text-2xs text-ink-faint">
               #{tag}
             </span>
           ))}
         </div>
-        <div className="flex items-center gap-1">
+        <div className="relative z-10 flex items-center gap-1">
           <button
             type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              onToggleFavorite();
-            }}
-            className={cx('rounded-md p-1.5 transition-colors hover:bg-white/5', favorite ? 'text-rose-300' : 'text-ink-faint')}
+            onClick={onToggleFavorite}
+            className={cx(
+              'rounded-md p-1.5 transition-colors hover:bg-white/5',
+              favorite ? 'text-danger' : 'text-ink-faint'
+            )}
             aria-label={favorite ? `Remove ${entity.name} from favourites` : `Add ${entity.name} to favourites`}
             aria-pressed={favorite}
           >
@@ -102,11 +101,9 @@ export function WorldCard({
           </button>
           <button
             type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              onToggleCompare();
-            }}
+            onClick={onToggleCompare}
             disabled={compareDisabled && !compared}
+            title={compareDisabled && !compared ? 'Comparison holds three worlds; remove one first.' : undefined}
             className={cx(
               'rounded-md p-1.5 transition-colors hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-30',
               compared ? 'text-brand-300' : 'text-ink-faint'

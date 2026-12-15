@@ -4,8 +4,6 @@ interface SparklineProps {
   values: number[];
   width?: number;
   height?: number;
-  stroke?: string;
-  fill?: string;
   showDots?: boolean;
   min?: number;
   max?: number;
@@ -27,17 +25,7 @@ function buildPath(values: number[], width: number, height: number, padding: num
   return { line, area, points };
 }
 
-export function Sparkline({
-  values,
-  width = 260,
-  height = 64,
-  stroke = 'rgb(52 211 153)',
-  fill = 'rgb(52 211 153)',
-  showDots = false,
-  min,
-  max,
-  label
-}: SparklineProps) {
+export function Sparkline({ values, width = 260, height = 64, showDots = false, min, max, label }: SparklineProps) {
   const gradientId = useId().replace(/:/g, '');
   const domain = useMemo(() => {
     const low = min ?? Math.min(...values);
@@ -56,12 +44,12 @@ export function Sparkline({
       role="img"
       aria-label={label}
       preserveAspectRatio="none"
-      className="overflow-visible"
+      className="overflow-visible text-brand-400"
     >
       <defs>
         <linearGradient id={`spark-${gradientId}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={fill} stopOpacity="0.28" />
-          <stop offset="100%" stopColor={fill} stopOpacity="0" />
+          <stop offset="0%" stopColor="currentColor" stopOpacity="0.26" />
+          <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
         </linearGradient>
       </defs>
       {[0.25, 0.5, 0.75].map((ratio) => (
@@ -71,15 +59,23 @@ export function Sparkline({
           x2={width - padding}
           y1={padding + (height - padding * 2) * ratio}
           y2={padding + (height - padding * 2) * ratio}
-          stroke="rgb(255 255 255 / 0.05)"
+          className="stroke-line"
           strokeWidth="1"
         />
       ))}
       {area ? <path d={area} fill={`url(#spark-${gradientId})`} /> : null}
-      {line ? <path d={line} fill="none" stroke={stroke} strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" /> : null}
+      {line ? <path d={line} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" /> : null}
       {showDots
         ? points.map((point, index) => (
-            <circle key={index} cx={point.x} cy={point.y} r="2" fill={stroke} stroke="rgb(9 14 20)" strokeWidth="1" />
+            <circle
+              key={index}
+              cx={point.x}
+              cy={point.y}
+              r="2"
+              fill="currentColor"
+              className="stroke-surface-sunken"
+              strokeWidth="1"
+            />
           ))
         : null}
     </svg>
