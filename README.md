@@ -32,10 +32,30 @@ re-seed them later, and delete individual scenario runs. Select a project seed i
 simulator or generator, save either a fresh scenario report or the exact simulation result
 on screen, and hand a project seed back to the generator from the project list.
 The server stores these records in `.data/workspaces.json` (override with
-`WORKSPACE_FILE`). This is a single-installation workspace file, not a multi-user
-account or cloud sync service. Back it up with the rest of the server data.
+`WORKSPACE_FILE`). Saving requires sign-in (Google only) and each project is
+scoped to the account that created it; the file is still single-installation
+storage, not cloud sync. Back it up with the rest of the server data.
 Simulation outputs are deterministic model results for exploration, not
 observations of real planets.
+
+### Sign-in and saved data
+
+Google is the only sign-in method: the browser obtains a Firebase ID token
+from a Google popup, and the API verifies it against Google's published keys
+(signature, audience, issuer, `google.com` provider, verified email) before
+creating or linking an account. Sessions are opaque random tokens in an
+HTTP-only cookie; only their SHA-256 hashes are stored.
+
+This is a public simulator, so **the generator is not gated**. Overview,
+catalogue, world generation, simulation, climate lookup, assistant and share
+links work anonymously. Only saved projects require an account, and another
+account gets a 404 for a project it does not own, never a peek. Accounts and
+sessions live in `.data/auth.json` next to the workspace file (override with
+`AUTH_FILE`), which keeps the repo's no-database architecture intact.
+
+Configure the Firebase project id on the API (`FIREBASE_PROJECT_ID`) and the
+public web config for the client (`VITE_FIREBASE_*`). Without them the Google
+button is disabled with an honest note instead of failing after a click.
 
 ---
 

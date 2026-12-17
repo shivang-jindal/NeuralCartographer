@@ -11,7 +11,7 @@ import {
   type CatalogQuery
 } from '@neuralcartographer/shared';
 
-import { asyncHandler, validateBody, validateQuery } from './middleware.js';
+import { asyncHandler, requireAuthenticated, validateBody, validateQuery } from './middleware.js';
 import { workspaceStore } from '../store/workspaceStore.js';
 import { generateWorld } from '../domain/world-generator.js';
 import { fetchEarthClimate } from '../providers/nasaPower.js';
@@ -70,7 +70,13 @@ apiRouter.post('/v1/worlds/generate', validateBody(worldGenerationInput), asyncH
     res.status(201).json({ world, saved: false });
     return;
   }
-  const project = await workspaceStore.addRun(projectId, `Generated world: ${world.name}`, world);
+  // Generating a world is public; saving it into a project is not.
+  const principal = req.principal;
+  if (!principal) {
+    res.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'Sign in to save a world to a project.' } });
+    return;
+  }
+  const project = await workspaceStore.addRun(projectId, `Generated world: ${world.name}`, world, principal.user.id);
   res.status(201).json({ world, project, saved: true });
 }));
 
@@ -90,42 +96,47 @@ const projectPatchInput = z
     message: 'Provide at least one of name, seed, or notes.'
   });
 
-apiRouter.get('/v1/workspaces', asyncHandler(async (_req, res) => {
-  res.json({ projects: await workspaceStore.list() });
+/*
+ * Saved world projects are per-account data: every route below requires a
+ * signed-in caller and only ever touches that caller's projects. Generation,
+ * catalogue, climate lookup, share links and assistant stay public.
+ */
+apiRouter.get('/v1/workspaces', requireAuthenticated(), asyncHandler(async (req, res) => {
+  res.json({ projects: await workspaceStore.list(req.principal!.user.id) });
 }));
 
-apiRouter.get('/v1/workspaces/:id', asyncHandler(async (req, res) => {
-  res.json({ project: await workspaceStore.get(req.params.id ?? '') });
+apiRouter.get('/v1/workspaces/:id', requireAuthenticated(), asyncHandler(async (req, res) => {
+  res.json({ project: await workspaceStore.get(req.params.id ?? '', req.principal!.user.id) });
 }));
 
-apiRouter.post('/v1/workspaces', validateBody(projectInput), asyncHandler(async (req, res) => {
-  const project = await workspaceStore.create(req.body);
+apiRouter.post('/v1/workspaces', requireAuthenticated(), validateBody(projectInput), asyncHandler(async (req, res) => {
+  const project = await workspaceStore.create(req.body, req.principal!.user.id);
   res.status(201).json({ project });
 }));
 
-apiRouter.patch('/v1/workspaces/:id', validateBody(projectPatchInput), asyncHandler(async (req, res) => {
-  const project = await workspaceStore.update(req.params.id ?? '', req.body);
+apiRouter.patch('/v1/workspaces/:id', requireAuthenticated(), validateBody(projectPatchInput), asyncHandler(async (req, res) => {
+  const project = await workspaceStore.update(req.params.id ?? '', req.body, req.principal!.user.id);
   res.json({ project });
 }));
 
-apiRouter.delete('/v1/workspaces/:id', asyncHandler(async (req, res) => {
-  await workspaceStore.remove(req.params.id ?? '');
+apiRouter.delete('/v1/workspaces/:id', requireAuthenticated(), asyncHandler(async (req, res) => {
+  await workspaceStore.remove(req.params.id ?? '', req.principal!.user.id);
   res.status(204).end();
 }));
 
-apiRouter.delete('/v1/workspaces/:id/runs/:runId', asyncHandler(async (req, res) => {
-  await workspaceStore.removeRun(req.params.id ?? '', req.params.runId ?? '');
+apiRouter.delete('/v1/workspaces/:id/runs/:runId', requireAuthenticated(), asyncHandler(async (req, res) => {
+  await workspaceStore.removeRun(req.params.id ?? '', req.params.runId ?? '', req.principal!.user.id);
   res.status(204).end();
 }));
 
-apiRouter.post('/v1/workspaces/:id/runs', validateBody(simulationRequestSchema), asyncHandler(async (req, res) => {
+apiRouter.post('/v1/workspaces/:id/runs', requireAuthenticated(), validateBody(simulationRequestSchema), asyncHandler(async (req, res) => {
   const result = simulate(req.body);
-  const project = await workspaceStore.addRun(req.params.id ?? '', result.actionLabel, result);
+  const project = await workspaceStore.addRun(req.params.id ?? '', result.actionLabel, result, req.principal!.user.id);
   res.status(201).json({ project, result });
 }));
 
-apiRouter.post('/v1/workspaces/:id/results', validateBody(simulationResultSchema), asyncHandler(async (req, res) => {
-  const project = await workspaceStore.addRun(req.params.id ?? '', req.body.actionLabel, req.body);
+apiRouter.post('/v1/workspaces/:id/results', requireAuthenticated(), validateBody(simulationResultSchema), asyncHandler(async (req, res) => {
+  const project = await workspaceStore.addRun(req.params.id ?? '', req.body.actionLabel, req.body, req.principal!.user.id);
   res.status(201).json({ project, result: req.body });
 }));
 

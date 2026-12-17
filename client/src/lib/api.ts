@@ -23,8 +23,13 @@ async function parse<T>(response: Response): Promise<T> {
   return payload as T;
 }
 
+/*
+ * `credentials: 'include'` keeps the HTTP-only session cookie flowing on every
+ * call, including the cross-origin setup where the client and API are served
+ * from different ports.
+ */
 async function request<T>(path: string, init: RequestInit): Promise<T> {
-  const response = await fetch(`${BASE}${path}`, init);
+  const response = await fetch(`${BASE}${path}`, { credentials: 'include', ...init });
   return parse<T>(response);
 }
 
@@ -32,11 +37,14 @@ export async function apiGet<T>(path: string): Promise<T> {
   return request<T>(path, { headers: { accept: 'application/json' } });
 }
 
-export async function apiPost<T>(path: string, body: unknown): Promise<T> {
+export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
   return request<T>(path, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', accept: 'application/json' },
-    body: JSON.stringify(body)
+    headers: {
+      accept: 'application/json',
+      ...(body !== undefined ? { 'content-type': 'application/json' } : {})
+    },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {})
   });
 }
 
