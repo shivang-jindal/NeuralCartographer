@@ -1,0 +1,7 @@
+﻿{
+  "hosting": {
+    "target": "neuralcartographer",
+    "public": "client/dist",
+    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"]
+  }
+}
