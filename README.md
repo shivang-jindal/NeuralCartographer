@@ -102,6 +102,11 @@ Some sections below describe the original product vision and aspirational capabi
 24. **Exact result capture** — save the simulation result you are looking at, not a silent re-run.
 25. **Generator hand-off** — open a project seed (or any saved run seed) directly in the generator.
 
+### Generator lab
+26. **Terrain cross-sections** — slice any generated grid along a row or column: elevation profile with sea level, river and coast markers, relief, land share, and the compressed biome sequence.
+27. **Civilisation expansion history** — eight eras of logistic settlement growth with a per-era territory map, per-settlement populations and radii, claimed-cell counts, and a scrubber/playback over the population history.
+28. **World export bundle** — download the generated world as JSON together with a standalone SVG map of the current layer (biome, elevation, temperature, or rainfall), with settlement and river markers and the seed in the image metadata.
+
 ---
 
 ## Quick start
@@ -152,6 +157,9 @@ All endpoints are under `/api/v1` and validate input with Zod.
 | `GET` | `/api/v1/analytics/summary` | Portfolio analytics |
 | `GET` | `/api/v1/worlds/earth-climate` | NASA POWER Earth climate reference |
 | `POST` | `/api/v1/worlds/generate` | Generate a fictional world, optionally saved to a project |
+| `POST` | `/api/v1/worlds/profile` | Elevation cross-section of one row or column |
+| `POST` | `/api/v1/worlds/civilization` | Settlement expansion history with territory maps |
+| `POST` | `/api/v1/worlds/export` | World JSON plus a standalone SVG map |
 | `GET` | `/api/v1/workspaces` | List world projects |
 | `POST` | `/api/v1/workspaces` | Create a world project |
 | `GET` | `/api/v1/workspaces/:id` | Read one world project |
@@ -199,8 +207,9 @@ port; the engine has no I/O and can be imported anywhere.
 
 The suite covers deterministic generation, filtering, pagination, risk scoring,
 simulation bounds, share-link round-trips, assistant intents, validation, world
-generation determinism, drainage and settlement invariants, project lifecycle
-(update, run deletion, exact-result capture), and every public endpoint:
+generation determinism, drainage and settlement invariants, terrain profiles,
+civilisation expansion, SVG export escaping, project lifecycle (update, run
+deletion, exact-result capture), and every public endpoint:
 
 ```bash
 npm test

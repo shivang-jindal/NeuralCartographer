@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { generatedWorldSchema } from '@neuralcartographer/shared';
+import {
+  civilizationHistorySchema,
+  generatedWorldSchema,
+  terrainProfileSchema,
+  worldExportSchema
+} from '@neuralcartographer/shared';
 
-import { generateWorld } from '../src/domain/world-generator.js';
+import { civilizationHistory, generateWorld, terrainProfile } from '../src/domain/world-generator.js';
+import { exportWorld, renderWorldSvg } from '../src/domain/world-export.js';
 
 const BASE = { seed: 'emerald-drift', width: 32, height: 16 };
 
@@ -76,5 +82,91 @@ describe('procedural world generator', () => {
         expect(Math.max(Math.abs(first.x - second.x), Math.abs(first.y - second.y))).toBeGreaterThanOrEqual(2);
       }
     }
+  });
+});
+
+describe('terrain profiles', () => {
+  it('slices a row and a column consistently with the world grid', () => {
+    const world = generateWorld(BASE);
+
+    const row = terrainProfile({ ...BASE, axis: 'row', index: 5 });
+    expect(terrainProfileSchema.safeParse(row).success).toBe(true);
+    expect(row.points).toHaveLength(world.width);
+    expect(row.points.every((point) => point.y === 5)).toBe(true);
+    expect(row.points.map((point) => point.x)).toEqual([...Array(world.width).keys()]);
+    expect(row.minElevationM).toBe(Math.min(...row.points.map((point) => point.elevationM)));
+    expect(row.maxElevationM).toBe(Math.max(...row.points.map((point) => point.elevationM)));
+    expect(row.totalReliefM).toBe(row.maxElevationM - row.minElevationM);
+    expect(row.landShare).toBeGreaterThanOrEqual(0);
+    expect(row.landShare).toBeLessThanOrEqual(100);
+
+    const column = terrainProfile({ ...BASE, axis: 'column', index: 3 });
+    expect(column.points).toHaveLength(world.height);
+    expect(column.points.every((point) => point.x === 3)).toBe(true);
+    // The biome sequence is consecutive-deduplicated, never repeating a neighbour.
+    for (let index = 1; index < column.biomeSequence.length; index += 1) {
+      expect(column.biomeSequence[index]).not.toBe(column.biomeSequence[index - 1]);
+    }
+  });
+
+  it('is deterministic and rejects an index outside the grid', () => {
+    expect(terrainProfile({ ...BASE, axis: 'row', index: 2 })).toEqual(terrainProfile({ ...BASE, axis: 'row', index: 2 }));
+    expect(() => terrainProfile({ ...BASE, axis: 'row', index: BASE.height })).toThrowError(/outside/);
+  });
+});
+
+describe('civilisation history', () => {
+  it('grows settlements logistically across eras with a territory map', () => {
+    const history = civilizationHistory({ ...BASE, eras: 6 });
+    expect(civilizationHistorySchema.safeParse(history).success).toBe(true);
+    expect(history.eras).toHaveLength(6);
+    expect(history.eras[0]?.era).toBe(0);
+    expect(history.eras.map((era) => era.era)).toEqual([0, 1, 2, 3, 4, 5]);
+
+    for (const era of history.eras) {
+      expect(era.territory).toHaveLength(BASE.width * BASE.height);
+      expect(era.totalPopulation).toBe(era.settlements.reduce((sum, settlement) => sum + settlement.population, 0));
+      era.settlements.forEach((settlement, index) => {
+        expect(settlement.population).toBeLessThanOrEqual(settlement.capacity);
+        expect(settlement.controlledCells).toBe(era.territory.filter((value) => value === index).length);
+      });
+    }
+
+    const first = history.eras[0]?.totalPopulation ?? 0;
+    const last = history.eras[history.eras.length - 1]?.totalPopulation ?? 0;
+    expect(last).toBeGreaterThanOrEqual(first);
+    expect(history.peakPopulation).toBe(Math.max(...history.eras.map((era) => era.totalPopulation)));
+    expect(history.growthPercent).toBeGreaterThanOrEqual(0);
+  });
+
+  it('is deterministic for a seed and era count', () => {
+    expect(civilizationHistory({ ...BASE, eras: 4 })).toEqual(civilizationHistory({ ...BASE, eras: 4 }));
+  });
+});
+
+describe('world export bundle', () => {
+  it('renders a deterministic standalone SVG with one rect per cell', () => {
+    const bundle = exportWorld({ ...BASE, view: 'biome' });
+    expect(worldExportSchema.safeParse(bundle).success).toBe(true);
+    expect(bundle.world).toEqual(generateWorld(BASE));
+    expect(bundle.jsonFilename).toMatch(/\.json$/);
+    expect(bundle.svgFilename).toMatch(/-biome\.svg$/);
+    expect(bundle.svg.startsWith('<svg')).toBe(true);
+    expect(bundle.svg).toContain(`viewBox="0 0 ${BASE.width * 20} ${BASE.height * 20}"`);
+    // One background rect plus one rect per cell.
+    expect((bundle.svg.match(/<rect /g) ?? []).length).toBe(BASE.width * BASE.height + 1);
+    for (const settlement of bundle.world.settlements) expect(bundle.svg).toContain(settlement.name);
+    expect(exportWorld({ ...BASE, view: 'biome' }).svg).toBe(bundle.svg);
+  });
+
+  it('changes the image with the view and escapes untrusted names', () => {
+    const world = generateWorld(BASE);
+    expect(renderWorldSvg(world, 'biome')).not.toBe(renderWorldSvg(world, 'elevation'));
+    expect(renderWorldSvg(world, 'temperature')).not.toBe(renderWorldSvg(world, 'rainfall'));
+
+    const escaped = renderWorldSvg(generateWorld({ ...BASE, seed: 'a & b <c>' }), 'biome');
+    expect(escaped).toContain('&amp;');
+    expect(escaped).toContain('&lt;');
+    expect(escaped).not.toContain('<c>');
   });
 });

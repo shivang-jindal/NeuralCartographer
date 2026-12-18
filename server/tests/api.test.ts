@@ -196,6 +196,60 @@ describe('world generation API', () => {
     const response = await authed().post('/api/v1/worlds/generate').send({ seed: 'x', width: 4, height: 2 }).expect(400);
     expect(response.body.error.code).toBe('VALIDATION_ERROR');
   });
+
+  it('serves terrain profiles for a row and a column', async () => {
+    const row = await authed()
+      .post('/api/v1/worlds/profile')
+      .send({ seed: 'api-green', width: 24, height: 12, axis: 'row', index: 4 })
+      .expect(201);
+    expect(row.body.points).toHaveLength(24);
+    expect(row.body.points.every((point: { y: number }) => point.y === 4)).toBe(true);
+    expect(row.body.totalReliefM).toBe(row.body.maxElevationM - row.body.minElevationM);
+
+    const column = await authed()
+      .post('/api/v1/worlds/profile')
+      .send({ seed: 'api-green', width: 24, height: 12, axis: 'column', index: 2 })
+      .expect(201);
+    expect(column.body.points).toHaveLength(12);
+
+    await authed()
+      .post('/api/v1/worlds/profile')
+      .send({ seed: 'api-green', width: 24, height: 12, axis: 'row', index: 12 })
+      .expect(400);
+  });
+
+  it('projects civilisation expansion across eras', async () => {
+    const response = await authed()
+      .post('/api/v1/worlds/civilization')
+      .send({ seed: 'api-green', width: 24, height: 12, eras: 5 })
+      .expect(201);
+    expect(response.body.eras).toHaveLength(5);
+    expect(response.body.eras[0].territory).toHaveLength(24 * 12);
+    expect(response.body.peakPopulation).toBeGreaterThan(0);
+
+    await authed()
+      .post('/api/v1/worlds/civilization')
+      .send({ seed: 'api-green', width: 24, height: 12, eras: 1 })
+      .expect(400);
+  });
+
+  it('exports the world JSON and a standalone SVG map', async () => {
+    const response = await authed()
+      .post('/api/v1/worlds/export')
+      .send({ seed: 'api-green', width: 24, height: 12, view: 'elevation' })
+      .expect(201);
+    expect(response.body.world.cells).toHaveLength(24 * 12);
+    expect(response.body.view).toBe('elevation');
+    expect(response.body.jsonFilename).toMatch(/\.json$/);
+    expect(response.body.svgFilename).toMatch(/-elevation\.svg$/);
+    expect(response.body.svg.startsWith('<svg')).toBe(true);
+    expect(response.body.svg).toContain('<rect');
+
+    await authed()
+      .post('/api/v1/worlds/export')
+      .send({ seed: 'api-green', width: 24, height: 12, view: 'hologram' })
+      .expect(400);
+  });
 });
 
 describe('assistant API', () => {

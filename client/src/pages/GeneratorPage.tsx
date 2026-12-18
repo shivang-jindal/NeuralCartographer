@@ -2,14 +2,21 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Dice5, Download, FolderOpen, Sparkles, Thermometer } from 'lucide-react';
+import { Dice5, Download, FolderOpen, Mountain, Sparkles, Thermometer, Users } from 'lucide-react';
 
-import type { GeneratedWorld } from '@neuralcartographer/shared';
+import type {
+  CivilizationHistory,
+  GeneratedWorld,
+  TerrainProfile,
+  WorldExport
+} from '@neuralcartographer/shared';
 
+import { CivilizationHistoryPanel } from '../components/CivilizationHistoryPanel';
+import { TerrainProfileChart } from '../components/TerrainProfileChart';
 import { ErrorNote, EmptyState, Field, Panel, SectionHeading, Segmented, Spinner } from '../components/ui';
 import { useToast } from '../components/Toast';
 import { apiGet, apiPost } from '../lib/api';
-import { cx, downloadJson } from '../lib/format';
+import { cx, downloadJson, downloadText } from '../lib/format';
 import { tokenColor, tokenColors } from '../lib/palette';
 
 type Project = { id: string; name: string; seed: string };
@@ -70,6 +77,11 @@ const VIEW_OPTIONS: Array<{ value: ViewMode; label: string }> = [
   { value: 'elevation', label: 'Elevation' },
   { value: 'temperature', label: 'Temp' },
   { value: 'rainfall', label: 'Rain' }
+];
+
+const PROFILE_AXES: Array<{ value: 'row' | 'column'; label: string }> = [
+  { value: 'row', label: 'Row (E–W)' },
+  { value: 'column', label: 'Column (N–S)' }
 ];
 
 function mix(from: string, to: string, t: number): string {
@@ -156,6 +168,8 @@ export function GeneratorPage() {
   const [projectId, setProjectId] = useState(() => searchParams.get('project') ?? '');
   const [world, setWorld] = useState<GeneratedWorld | null>(null);
   const [view, setView] = useState<ViewMode>('biome');
+  const [profileAxis, setProfileAxis] = useState<'row' | 'column'>('row');
+  const [profileIndex, setProfileIndex] = useState(0);
   const [referencePoint, setReferencePoint] = useState({ latitude: '37.77', longitude: '-122.42' });
   const appliedProject = useRef<string | null>(null);
   const { addToast } = useToast();
@@ -197,11 +211,60 @@ export function GeneratorPage() {
       }),
     onSuccess: ({ world: generated, saved }) => {
       setWorld(generated);
+      setProfileIndex(0);
       setSelectedCellId(generated.cells[Math.floor(generated.cells.length / 2)]?.id ?? '');
       addToast({ type: 'success', title: saved ? 'World generated and saved' : 'World generated', message: generated.name });
       if (saved) void projects.refetch();
     },
     onError: (error: Error) => addToast({ type: 'error', title: 'Generation failed', message: error.message })
+  });
+
+  const profileMax = world ? (profileAxis === 'row' ? world.height - 1 : world.width - 1) : 0;
+  const profilePosition = Math.min(profileIndex, profileMax);
+
+  const profile = useQuery({
+    queryKey: ['world-profile', world?.seed, world?.width, world?.height, profileAxis, profilePosition],
+    queryFn: () =>
+      apiPost<TerrainProfile>('/worlds/profile', {
+        seed: world?.seed ?? '',
+        width: world?.width ?? 0,
+        height: world?.height ?? 0,
+        axis: profileAxis,
+        index: profilePosition
+      }),
+    enabled: Boolean(world)
+  });
+
+  const civilization = useQuery({
+    queryKey: ['world-civilization', world?.seed, world?.width, world?.height],
+    queryFn: () =>
+      apiPost<CivilizationHistory>('/worlds/civilization', {
+        seed: world?.seed ?? '',
+        width: world?.width ?? 0,
+        height: world?.height ?? 0,
+        eras: 8
+      }),
+    enabled: Boolean(world)
+  });
+
+  const exportBundle = useMutation({
+    mutationFn: () =>
+      apiPost<WorldExport>('/worlds/export', {
+        seed: world?.seed ?? '',
+        width: world?.width ?? 0,
+        height: world?.height ?? 0,
+        view
+      }),
+    onSuccess: (bundle) => {
+      downloadJson(bundle.jsonFilename, bundle.world);
+      downloadText(bundle.svgFilename, bundle.svg, 'image/svg+xml');
+      addToast({
+        type: 'success',
+        title: 'World exported',
+        message: `${bundle.jsonFilename} + ${bundle.svgFilename}`
+      });
+    },
+    onError: (error: Error) => addToast({ type: 'error', title: 'Export failed', message: error.message })
   });
 
   const latitudeValue = Number(referencePoint.latitude);
@@ -468,10 +531,12 @@ export function GeneratorPage() {
                 <button
                   type="button"
                   className="btn text-xs"
-                  onClick={() => downloadJson(`${world.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.json`, world)}
+                  disabled={exportBundle.isPending}
+                  onClick={() => exportBundle.mutate()}
+                  title="Download the world JSON and a standalone SVG map of the current layer"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  Export world JSON
+                  {exportBundle.isPending ? 'Exporting…' : 'Export JSON + map'}
                 </button>
               </div>
             }
@@ -639,6 +704,82 @@ export function GeneratorPage() {
                 </div>
               </div>
             </div>
+          </Panel>
+
+          <Panel
+            title="Terrain cross-section"
+            description="Slice the generated grid along a row or column. Sea level and river/coast cells stay marked."
+            actions={<Mountain className="h-4 w-4 text-brand-300" aria-hidden="true" />}
+          >
+            <div className="flex flex-wrap items-end gap-3">
+              <div>
+                <span className="label">Axis</span>
+                <Segmented
+                  value={profileAxis}
+                  onChange={(value) => {
+                    setProfileAxis(value);
+                    setProfileIndex(0);
+                  }}
+                  label="Profile axis"
+                  options={PROFILE_AXES}
+                />
+              </div>
+              <div className="min-w-44 flex-1">
+                <label className="label" htmlFor="profile-index">
+                  Index · {profilePosition}
+                </label>
+                <input
+                  id="profile-index"
+                  type="range"
+                  min={0}
+                  max={profileMax}
+                  value={profilePosition}
+                  onChange={(event) => setProfileIndex(Number(event.target.value))}
+                  className="w-full accent-brand-500"
+                />
+              </div>
+              {profile.data ? (
+                <div className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-2xs text-ink-faint">
+                  <span>min {profile.data.minElevationM.toLocaleString()} m</span>
+                  <span>max {profile.data.maxElevationM.toLocaleString()} m</span>
+                  <span>relief {profile.data.totalReliefM.toLocaleString()} m</span>
+                  <span>land {profile.data.landShare}%</span>
+                </div>
+              ) : null}
+            </div>
+
+            <div className="mt-3">
+              {profile.isPending ? (
+                <Spinner label="Slicing the grid…" />
+              ) : profile.isError ? (
+                <ErrorNote message={(profile.error as Error).message} onRetry={() => void profile.refetch()} />
+              ) : profile.data ? (
+                <>
+                  <TerrainProfileChart profile={profile.data} />
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    {profile.data.biomeSequence.map((biome, index) => (
+                      <span key={`${biome}-${index}`} className="chip text-3xs capitalize">
+                        {biome.replaceAll('_', ' ')}
+                      </span>
+                    ))}
+                  </div>
+                </>
+              ) : null}
+            </div>
+          </Panel>
+
+          <Panel
+            title="Civilisation expansion"
+            description="Logistic settlement growth across eight eras; territory is assigned from terrain suitability, rivers, and coasts."
+            actions={<Users className="h-4 w-4 text-brand-300" aria-hidden="true" />}
+          >
+            {civilization.isPending ? (
+              <Spinner label="Growing settlements…" />
+            ) : civilization.isError ? (
+              <ErrorNote message={(civilization.error as Error).message} onRetry={() => void civilization.refetch()} />
+            ) : civilization.data ? (
+              <CivilizationHistoryPanel history={civilization.data} world={world} />
+            ) : null}
           </Panel>
 
           <Panel title="Interpretation" description="A generated design artifact, not a planetary science product.">

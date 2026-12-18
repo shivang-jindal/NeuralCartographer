@@ -1,5 +1,15 @@
 import { createRng, hashSeed } from './engine.js';
-import { generatedWorldSchema, type GeneratedWorld, type WorldGenerationRequest } from '@neuralcartographer/shared';
+import {
+  civilizationHistorySchema,
+  generatedWorldSchema,
+  terrainProfileSchema,
+  type CivilizationHistory,
+  type CivilizationRequest,
+  type GeneratedWorld,
+  type TerrainProfile,
+  type TerrainProfileRequest,
+  type WorldGenerationRequest
+} from '@neuralcartographer/shared';
 
 type LandSeed = { x: number; y: number; radius: number; strength: number };
 type WorldCell = GeneratedWorld['cells'][number];
@@ -215,5 +225,204 @@ export function generateWorld(request: WorldGenerationRequest): GeneratedWorld {
     riverCells: enrichedCells.filter((cell) => cell.isRiver).length,
     settlements,
     cells: enrichedCells
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/* Terrain profiles                                                           */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * One row or column of a generated world, with the stats a cross-section
+ * needs: relief, land share, and the compressed biome sequence.
+ */
+export function terrainProfile(request: TerrainProfileRequest): TerrainProfile {
+  const world = generateWorld(request);
+  const points = world.cells
+    .filter((cell) => (request.axis === 'row' ? cell.y === request.index : cell.x === request.index))
+    .sort((a, b) => (request.axis === 'row' ? a.x - b.x : a.y - b.y))
+    .map((cell, position) => ({
+      position,
+      x: cell.x,
+      y: cell.y,
+      elevationM: cell.elevationM,
+      temperatureC: cell.temperatureC,
+      rainfallMm: cell.rainfallMm,
+      biome: cell.biome,
+      isRiver: cell.isRiver,
+      isCoast: cell.isCoast
+    }));
+
+  if (points.length === 0) {
+    throw Object.assign(new Error('Profile index is outside the world grid'), {
+      statusCode: 400,
+      code: 'INVALID_PROFILE_INDEX'
+    });
+  }
+
+  const elevations = points.map((point) => point.elevationM);
+  const minElevationM = Math.min(...elevations);
+  const maxElevationM = Math.max(...elevations);
+  const biomeSequence = points.reduce<string[]>((sequence, point) => {
+    if (sequence[sequence.length - 1] !== point.biome) sequence.push(point.biome);
+    return sequence;
+  }, []);
+
+  return terrainProfileSchema.parse({
+    seed: world.seed,
+    name: world.name,
+    hash: world.hash,
+    width: world.width,
+    height: world.height,
+    axis: request.axis,
+    index: request.index,
+    points,
+    minElevationM,
+    maxElevationM,
+    totalReliefM: maxElevationM - minElevationM,
+    landShare: round((points.filter((point) => point.elevationM > 0).length / points.length) * 100, 1),
+    biomeSequence
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/* Civilisation expansion                                                     */
+/* -------------------------------------------------------------------------- */
+
+/** How readily a settlement can grow into a biome. Water is handled separately. */
+function biomeSuitability(biome: string): number {
+  switch (biome) {
+    case 'grassland':
+      return 0.9;
+    case 'temperate_forest':
+      return 0.85;
+    case 'rainforest':
+      return 0.8;
+    case 'tundra':
+      return 0.35;
+    case 'desert':
+      return 0.25;
+    case 'alpine':
+      return 0.2;
+    case 'polar_ice':
+      return 0.08;
+    default:
+      return 0;
+  }
+}
+
+/**
+ * Logistic settlement growth over N eras, with a per-era territory map.
+ *
+ * Capacity comes from the terrain around each settlement (biome suitability,
+ * rivers, coast), growth is logistic toward that capacity, and territory is
+ * assigned to the strongest settlement within its radius. It is a design
+ * sketch of expansion, not a demographic model.
+ */
+export function civilizationHistory(request: CivilizationRequest): CivilizationHistory {
+  const world = generateWorld(request);
+  const random = createRng(hashSeed(`${request.seed}:civilization`));
+
+  const settlements = world.settlements.map((settlement) => {
+    let support = 0;
+    for (const cell of world.cells) {
+      const distance = Math.hypot(cell.x - settlement.x, cell.y - settlement.y);
+      if (distance > 7) continue;
+      const falloff = Math.max(0, 1 - distance / 7);
+      const water = cell.isRiver ? 0.35 : cell.isCoast ? 0.25 : 0;
+      support += (biomeSuitability(cell.biome) + water) * falloff;
+    }
+    const capacity = Math.round(
+      Math.max(settlement.population * 1.15, settlement.population * (1.6 + random() * 0.8) + support * settlement.population * 0.05)
+    );
+    return { ...settlement, population: settlement.population, capacity };
+  });
+
+  const eras: CivilizationHistory['eras'] = [];
+  let previousTerritory: number[] = world.cells.map(() => -1);
+
+  for (let era = 0; era < request.eras; era += 1) {
+    if (era > 0) {
+      for (const settlement of settlements) {
+        const room = Math.max(0, settlement.capacity - settlement.population);
+        const rate = 0.16 + era * 0.02;
+        settlement.population = Math.round(Math.min(settlement.capacity, settlement.population + room * rate));
+      }
+    }
+
+    const states = settlements.map((settlement) => ({
+      ...settlement,
+      radius: round(1 + Math.sqrt(settlement.population / 18_000), 2),
+      controlledCells: 0
+    }));
+
+    const territory = world.cells.map((cell) => {
+      if (cell.elevationM <= 0) return -1;
+      let best = -1;
+      let bestScore = 0;
+      states.forEach((state, index) => {
+        const distance = Math.hypot(cell.x - state.x, cell.y - state.y);
+        if (distance > state.radius) return;
+        const score = (state.population / (1 + distance)) * (0.4 + biomeSuitability(cell.biome));
+        if (score > bestScore) {
+          bestScore = score;
+          best = index;
+        }
+      });
+      return best;
+    });
+
+    states.forEach((state, index) => {
+      state.controlledCells = territory.filter((value) => value === index).length;
+    });
+
+    const totalPopulation = states.reduce((sum, state) => sum + state.population, 0);
+    const totalCapacity = states.reduce((sum, state) => sum + state.capacity, 0);
+    const occupancy = totalPopulation / Math.max(1, totalCapacity);
+    const label =
+      era === 0
+        ? 'founding'
+        : occupancy < 0.3
+          ? 'frontier'
+          : occupancy < 0.6
+            ? 'expansion'
+            : occupancy < 0.85
+              ? 'consolidation'
+              : 'high tide';
+
+    eras.push({
+      era,
+      label,
+      totalPopulation,
+      dominant: [...states].sort((a, b) => b.population - a.population)[0]?.name ?? null,
+      expansionCells: territory.filter((value, index) => value >= 0 && previousTerritory[index] === -1).length,
+      territory,
+      settlements: states.map(({ id, name, x, y, kind, population, capacity, radius, controlledCells }) => ({
+        id,
+        name,
+        x,
+        y,
+        kind,
+        population,
+        capacity,
+        radius,
+        controlledCells
+      }))
+    });
+    previousTerritory = territory;
+  }
+
+  const firstPopulation = eras[0]?.totalPopulation ?? 0;
+  const lastPopulation = eras[eras.length - 1]?.totalPopulation ?? 0;
+
+  return civilizationHistorySchema.parse({
+    seed: world.seed,
+    name: world.name,
+    hash: world.hash,
+    width: world.width,
+    height: world.height,
+    eras,
+    peakPopulation: Math.max(...eras.map((era) => era.totalPopulation)),
+    growthPercent: round(firstPopulation === 0 ? 0 : ((lastPopulation - firstPopulation) / firstPopulation) * 100, 1)
   });
 }

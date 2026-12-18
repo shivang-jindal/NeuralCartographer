@@ -82,6 +82,103 @@ export const generatedWorldSchema = z.object({
   }))
 });
 
+/* -------------------------------------------------------------------------- */
+/* Terrain profiles, civilisation history, world export                       */
+/* -------------------------------------------------------------------------- */
+
+export const WORLD_VIEW_MODES = ['biome', 'elevation', 'temperature', 'rainfall'] as const;
+export type WorldViewMode = (typeof WORLD_VIEW_MODES)[number];
+
+export const terrainProfileRequestSchema = worldGenerationRequestSchema
+  .extend({
+    axis: z.enum(['row', 'column']).default('row'),
+    index: z.number().int().nonnegative().default(0)
+  })
+  .refine((value) => value.index < (value.axis === 'row' ? value.height : value.width), {
+    message: 'index must be inside the world grid for the chosen axis'
+  });
+
+export const terrainProfilePointSchema = z.object({
+  position: z.number().int().nonnegative(),
+  x: z.number().int().nonnegative(),
+  y: z.number().int().nonnegative(),
+  elevationM: z.number(),
+  temperatureC: z.number(),
+  rainfallMm: z.number().nonnegative(),
+  biome: z.string(),
+  isRiver: z.boolean(),
+  isCoast: z.boolean()
+});
+
+export const terrainProfileSchema = z.object({
+  seed: z.string(),
+  name: z.string(),
+  hash: z.string(),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  axis: z.enum(['row', 'column']),
+  index: z.number().int().nonnegative(),
+  points: z.array(terrainProfilePointSchema).min(1),
+  minElevationM: z.number(),
+  maxElevationM: z.number(),
+  totalReliefM: z.number().nonnegative(),
+  landShare: z.number().min(0).max(100),
+  biomeSequence: z.array(z.string())
+});
+
+export const civilizationRequestSchema = worldGenerationRequestSchema.extend({
+  eras: z.number().int().min(2).max(12).default(8)
+});
+
+export const civilizationSettlementStateSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  x: z.number().int(),
+  y: z.number().int(),
+  kind: z.enum(['harbor', 'river_town', 'highland']),
+  population: z.number().int().nonnegative(),
+  capacity: z.number().int().nonnegative(),
+  radius: z.number().nonnegative(),
+  controlledCells: z.number().int().nonnegative()
+});
+
+export const civilizationEraSchema = z.object({
+  era: z.number().int().nonnegative(),
+  label: z.string(),
+  totalPopulation: z.number().int().nonnegative(),
+  dominant: z.string().nullable(),
+  expansionCells: z.number().int().nonnegative(),
+  /** Settlement index per grid cell (row-major), or -1 for unclaimed land and water. */
+  territory: z.array(z.number().int()),
+  settlements: z.array(civilizationSettlementStateSchema)
+});
+
+export const civilizationHistorySchema = z.object({
+  seed: z.string(),
+  name: z.string(),
+  hash: z.string(),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  eras: z.array(civilizationEraSchema).min(2),
+  peakPopulation: z.number().int().nonnegative(),
+  growthPercent: z.number()
+});
+
+export const worldExportRequestSchema = worldGenerationRequestSchema.extend({
+  view: z.enum(WORLD_VIEW_MODES).default('biome')
+});
+
+export const worldExportSchema = z.object({
+  seed: z.string(),
+  name: z.string(),
+  hash: z.string(),
+  view: z.enum(WORLD_VIEW_MODES),
+  jsonFilename: z.string().min(1),
+  svgFilename: z.string().min(1),
+  world: generatedWorldSchema,
+  svg: z.string().min(1)
+});
+
 export const simulationResultSchema = z.object({
   id: z.string().uuid(),
   action: z.string(),
@@ -160,6 +257,15 @@ export type EntityDetail = z.infer<typeof entityDetailSchema>;
 export type SimulationRequest = z.infer<typeof simulationRequestSchema>;
 export type WorldGenerationRequest = z.infer<typeof worldGenerationRequestSchema>;
 export type GeneratedWorld = z.infer<typeof generatedWorldSchema>;
+export type TerrainProfileRequest = z.infer<typeof terrainProfileRequestSchema>;
+export type TerrainProfile = z.infer<typeof terrainProfileSchema>;
+export type TerrainProfilePoint = z.infer<typeof terrainProfilePointSchema>;
+export type CivilizationRequest = z.infer<typeof civilizationRequestSchema>;
+export type CivilizationHistory = z.infer<typeof civilizationHistorySchema>;
+export type CivilizationEra = z.infer<typeof civilizationEraSchema>;
+export type CivilizationSettlementState = z.infer<typeof civilizationSettlementStateSchema>;
+export type WorldExportRequest = z.infer<typeof worldExportRequestSchema>;
+export type WorldExport = z.infer<typeof worldExportSchema>;
 export type SimulationResult = z.infer<typeof simulationResultSchema>;
 export type ChatRequest = z.infer<typeof chatRequestSchema>;
 export type ChatResponse = z.infer<typeof chatResponseSchema>;

@@ -4,16 +4,20 @@ import { z } from 'zod';
 import {
   chatRequestSchema,
   catalogQuerySchema,
+  civilizationRequestSchema,
   shareLinkSchema,
   simulationRequestSchema,
   simulationResultSchema,
+  terrainProfileRequestSchema,
+  worldExportRequestSchema,
   worldGenerationRequestSchema,
   type CatalogQuery
 } from '@neuralcartographer/shared';
 
 import { asyncHandler, requireAuthenticated, validateBody, validateQuery } from './middleware.js';
 import { workspaceStore } from '../store/workspaceStore.js';
-import { generateWorld } from '../domain/world-generator.js';
+import { civilizationHistory, generateWorld, terrainProfile } from '../domain/world-generator.js';
+import { exportWorld } from '../domain/world-export.js';
 import { fetchEarthClimate } from '../providers/nasaPower.js';
 import {
   analyticsSummary,
@@ -79,6 +83,34 @@ apiRouter.post('/v1/worlds/generate', validateBody(worldGenerationInput), asyncH
   const project = await workspaceStore.addRun(projectId, `Generated world: ${world.name}`, world, principal.user.id);
   res.status(201).json({ world, project, saved: true });
 }));
+
+/*
+ * Terrain profiles, civilisation histories and export bundles regenerate the
+ * world from the request, so they are public and stateless like generation.
+ */
+apiRouter.post('/v1/worlds/profile', validateBody(terrainProfileRequestSchema), (req, res, next) => {
+  try {
+    res.status(201).json(terrainProfile(req.body));
+  } catch (error) {
+    next(error);
+  }
+});
+
+apiRouter.post('/v1/worlds/civilization', validateBody(civilizationRequestSchema), (req, res, next) => {
+  try {
+    res.status(201).json(civilizationHistory(req.body));
+  } catch (error) {
+    next(error);
+  }
+});
+
+apiRouter.post('/v1/worlds/export', validateBody(worldExportRequestSchema), (req, res, next) => {
+  try {
+    res.status(201).json(exportWorld(req.body));
+  } catch (error) {
+    next(error);
+  }
+});
 
 const projectInput = z.object({
   name: z.string().trim().min(1).max(100),
