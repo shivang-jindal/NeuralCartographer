@@ -126,7 +126,42 @@ export function exportWorld(request: WorldExportRequest): WorldExport {
     view: request.view,
     jsonFilename: `${base}.json`,
     svgFilename: `${base}-${request.view}.svg`,
+    csvFilename: `${base}-grid.csv`,
     world,
-    svg: renderWorldSvg(world, request.view)
+    svg: renderWorldSvg(world, request.view),
+    csv: renderWorldCsv(world)
   });
+}
+
+/**
+ * The world grid as CSV, one row per cell. This is the heightmap-friendly
+ * form: column order is stable and numbers are plain decimals, so a terrain
+ * or engine import can read it without a JSON parser.
+ */
+export function renderWorldCsv(world: GeneratedWorld): string {
+  const header = [
+    'x',
+    'y',
+    'elevation_m',
+    'temperature_c',
+    'rainfall_mm',
+    'biome',
+    'is_river',
+    'is_coast',
+    'flow_accumulation'
+  ];
+  const rows = world.cells.map((cell) =>
+    [
+      cell.x,
+      cell.y,
+      cell.elevationM,
+      cell.temperatureC,
+      cell.rainfallMm,
+      cell.biome,
+      cell.isRiver ? 1 : 0,
+      cell.isCoast ? 1 : 0,
+      cell.flowAccumulation
+    ].join(',')
+  );
+  return `\uFEFF${[header.join(','), ...rows].join('\r\n')}\r\n`;
 }

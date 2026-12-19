@@ -8,7 +8,7 @@ import {
 } from '@neuralcartographer/shared';
 
 import { civilizationHistory, generateWorld, terrainProfile } from '../src/domain/world-generator.js';
-import { exportWorld, renderWorldSvg } from '../src/domain/world-export.js';
+import { exportWorld, renderWorldCsv, renderWorldSvg } from '../src/domain/world-export.js';
 
 const BASE = { seed: 'emerald-drift', width: 32, height: 16 };
 
@@ -168,5 +168,18 @@ describe('world export bundle', () => {
     expect(escaped).toContain('&amp;');
     expect(escaped).toContain('&lt;');
     expect(escaped).not.toContain('<c>');
+  });
+
+  it('exports the grid as a heightmap-friendly CSV', () => {
+    const bundle = exportWorld({ ...BASE, view: 'biome' });
+    expect(bundle.csvFilename).toMatch(/-grid\.csv$/);
+    const lines = bundle.csv.replace(/^\uFEFF/, '').trimEnd().split('\r\n');
+    expect(lines[0]).toBe('x,y,elevation_m,temperature_c,rainfall_mm,biome,is_river,is_coast,flow_accumulation');
+    // One header plus one row per cell.
+    expect(lines).toHaveLength(BASE.width * BASE.height + 1);
+    const firstRow = lines[1]!.split(',');
+    expect(firstRow).toHaveLength(9);
+    expect(Number.isFinite(Number(firstRow[2]))).toBe(true);
+    expect(renderWorldCsv(generateWorld(BASE))).toBe(bundle.csv);
   });
 });

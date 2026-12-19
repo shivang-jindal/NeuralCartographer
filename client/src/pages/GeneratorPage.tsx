@@ -258,10 +258,11 @@ export function GeneratorPage() {
     onSuccess: (bundle) => {
       downloadJson(bundle.jsonFilename, bundle.world);
       downloadText(bundle.svgFilename, bundle.svg, 'image/svg+xml');
+      downloadText(bundle.csvFilename, bundle.csv, 'text/csv');
       addToast({
         type: 'success',
         title: 'World exported',
-        message: `${bundle.jsonFilename} + ${bundle.svgFilename}`
+        message: `${bundle.jsonFilename} + ${bundle.svgFilename} + ${bundle.csvFilename}`
       });
     },
     onError: (error: Error) => addToast({ type: 'error', title: 'Export failed', message: error.message })

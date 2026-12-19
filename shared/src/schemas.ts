@@ -175,8 +175,10 @@ export const worldExportSchema = z.object({
   view: z.enum(WORLD_VIEW_MODES),
   jsonFilename: z.string().min(1),
   svgFilename: z.string().min(1),
+  csvFilename: z.string().min(1),
   world: generatedWorldSchema,
-  svg: z.string().min(1)
+  svg: z.string().min(1),
+  csv: z.string().min(1)
 });
 
 export const simulationResultSchema = z.object({
