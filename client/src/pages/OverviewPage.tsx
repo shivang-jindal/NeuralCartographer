@@ -26,6 +26,7 @@ import { ErrorNote, Panel, SectionHeading, Spinner, StatCard } from '../componen
 import { apiGet, buildQuery } from '../lib/api';
 import { riskBand, cx, formatNumber } from '../lib/format';
 import { riskScoreFor } from '../lib/generate';
+import { shareTarget } from '../lib/share';
 import type { AnalyticsSummary, CatalogResponse, ShareLinkPayload } from '../lib/types';
 import { useAppStore } from '../store/appStore';
 
@@ -62,11 +63,7 @@ export function OverviewPage() {
     handledShare.current = true;
     apiGet<{ payload: ShareLinkPayload }>(`/share-links/${encodeURIComponent(token)}`)
       .then(({ payload }) => {
-        const next = new URLSearchParams();
-        if (payload.entityId) next.set('entity', payload.entityId);
-        if (payload.category) next.set('category', payload.category);
-        if (payload.q) next.set('q', payload.q);
-        navigate(`/catalog?${next.toString()}`, { replace: true });
+        navigate(shareTarget(payload), { replace: true });
       })
       .catch(() => {
         addToast({ type: 'warning', title: 'Share link could not be opened', message: 'The token is invalid or expired.' });
