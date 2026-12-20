@@ -11,6 +11,12 @@ describe('shareTarget', () => {
     expect(shareTarget({ category: 'Mammal', page: 1 })).toBe('/catalog?category=Mammal');
   });
 
+  it('opens the generator for a shared world', () => {
+    expect(shareTarget({ world: { seed: 'emerald-drift', width: 32, height: 16 } })).toBe(
+      '/generator?seed=emerald-drift&width=32&height=16',
+    );
+  });
+
   it('falls back to the catalogue for an empty payload', () => {
     expect(shareTarget({})).toBe('/catalog');
   });

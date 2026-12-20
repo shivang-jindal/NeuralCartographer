@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Dice5, Download, FolderOpen, Mountain, Sparkles, Thermometer, Users } from 'lucide-react';
+import { Dice5, Download, FolderOpen, Mountain, Share2, Sparkles, Thermometer, Users } from 'lucide-react';
 
 import type {
   CivilizationHistory,
@@ -16,7 +16,7 @@ import { TerrainProfileChart } from '../components/TerrainProfileChart';
 import { ErrorNote, EmptyState, Field, Panel, SectionHeading, Segmented, Spinner } from '../components/ui';
 import { useToast } from '../components/Toast';
 import { apiGet, apiPost } from '../lib/api';
-import { cx, downloadJson, downloadText } from '../lib/format';
+import { cx, copyText, downloadJson, downloadText } from '../lib/format';
 import { tokenColor, tokenColors } from '../lib/palette';
 
 type Project = { id: string; name: string; seed: string };
@@ -162,8 +162,14 @@ function clampDimension(value: string, min: number, max: number, fallback: numbe
 export function GeneratorPage() {
   const [searchParams] = useSearchParams();
   const [seed, setSeed] = useState(() => searchParams.get('seed') ?? 'emerald-drift');
-  const [widthDraft, setWidthDraft] = useState('32');
-  const [heightDraft, setHeightDraft] = useState('16');
+  const [widthDraft, setWidthDraft] = useState(() => {
+    const param = searchParams.get('width');
+    return param ? String(clampDimension(param, MIN_WIDTH, MAX_WIDTH, 32)) : '32';
+  });
+  const [heightDraft, setHeightDraft] = useState(() => {
+    const param = searchParams.get('height');
+    return param ? String(clampDimension(param, MIN_HEIGHT, MAX_HEIGHT, 16)) : '16';
+  });
   const [selectedCellId, setSelectedCellId] = useState('');
   const [projectId, setProjectId] = useState(() => searchParams.get('project') ?? '');
   const [world, setWorld] = useState<GeneratedWorld | null>(null);
@@ -217,6 +223,22 @@ export function GeneratorPage() {
       if (saved) void projects.refetch();
     },
     onError: (error: Error) => addToast({ type: 'error', title: 'Generation failed', message: error.message })
+  });
+
+  const share = useMutation({
+    mutationFn: async () => {
+      const { token } = await apiPost<{ token: string }>('/share-links', {
+        world: { seed: seed.trim(), width: widthValue, height: heightValue }
+      });
+      const url = `${window.location.origin}/?share=${encodeURIComponent(token)}`;
+      const copied = await copyText(url);
+      addToast({
+        type: copied ? 'success' : 'info',
+        title: copied ? 'World link copied' : 'World link created',
+        message: copied ? 'Anyone with the link can regenerate this world.' : url
+      });
+    },
+    onError: (error: Error) => addToast({ type: 'error', title: 'Could not create world link', message: error.message })
   });
 
   const profileMax = world ? (profileAxis === 'row' ? world.height - 1 : world.width - 1) : 0;
@@ -438,6 +460,17 @@ export function GeneratorPage() {
             >
               <Sparkles className="h-4 w-4" />
               {generate.isPending ? 'Generating…' : projectId ? 'Generate & save' : 'Generate'}
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={!seedValid || share.isPending}
+              title="Copy a link that reopens this seed and resolution"
+              aria-label="Share this world"
+              onClick={() => share.mutate()}
+            >
+              <Share2 className="h-4 w-4" />
+              {share.isPending ? 'Sharing…' : 'Share'}
             </button>
           </div>
         </div>

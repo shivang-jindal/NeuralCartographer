@@ -236,7 +236,9 @@ export const shareLinkSchema = z.object({
   entityId: z.string().min(1).optional(),
   category: z.enum(CATEGORIES).optional(),
   q: z.string().trim().max(120).optional(),
-  page: z.number().int().min(1).optional()
+  page: z.number().int().min(1).optional(),
+  /** A shareable world: the generator request, not catalog filters. */
+  world: worldGenerationRequestSchema.optional()
 });
 
 export const analyticsSummarySchema = z.object({

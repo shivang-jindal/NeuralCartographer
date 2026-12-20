@@ -38,6 +38,7 @@ export interface ShareLinkPayload {
   category?: string;
   q?: string;
   page?: number;
+  world?: { seed: string; width?: number; height?: number };
 }
 
 export interface VersionResponse {

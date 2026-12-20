@@ -73,7 +73,7 @@ Some sections below describe the original product vision and aspirational capabi
 3. **Risk ranking** — deterministic risk score derived from status and seed.
 4. **World detail** — summary, metrics, 12-point history, and related worlds.
 5. **Analytics overview** — totals by status and category, average risk, top five risks.
-6. **Shareable views** — encode the current entity and filters into a URL-safe token.
+6. **Shareable views** - encode the current entity and filters, or a generated world's seed and resolution, into a URL-safe token.
 
 ### Deterministic generation
 7. **Seeded PRNG** — FNV-1a seed derivation plus Mulberry32, identical on every platform.

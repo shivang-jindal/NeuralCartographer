@@ -139,6 +139,18 @@ describe('share links', () => {
     expect(decodeShareLink(token)).toEqual({ entityId: target.id, category: 'Volcanic' });
   });
 
+  it('round-trips a shared world request', () => {
+    const token = encodeShareLink({ world: { seed: 'emerald-drift', width: 32, height: 16 } });
+    expect(decodeShareLink(token)).toEqual({
+      world: { seed: 'emerald-drift', width: 32, height: 16 }
+    });
+  });
+
+  it('fills the default resolution when a world omits it', () => {
+    const token = encodeShareLink({ world: { seed: 'emerald-drift' } });
+    expect(decodeShareLink(token).world).toEqual({ seed: 'emerald-drift', width: 24, height: 12 });
+  });
+
   it('rejects invalid tokens', () => {
     expect(() => decodeShareLink('garbage')).toThrowError(/not valid/);
   });
